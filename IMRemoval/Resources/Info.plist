@@ -18,5 +18,9 @@
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>IMRemoval asks Finder to move the input method bundles you selected to the Trash when removing root-level input methods.</string>
+	<key>NSDisabledCharacterPaletteMenuItem</key>
+	<true/>
+	<key>NSDisabledDictationMenuItem</key>
+	<true/>
 </dict>
 </plist>

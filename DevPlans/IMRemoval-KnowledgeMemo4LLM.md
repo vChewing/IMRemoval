@@ -1,7 +1,7 @@
 # IMRemoval - 格物致知專用文件
 
 > 本文檔供 AI Agent 在每次幹活前迅速了解專案全貌。
-> 最後更新：2026-12-21（Phase 04：OR001-T1／T2／T3／T6）
+> 最後更新：2026-12-21（Phase 05：停用 dictation／emoji 選單項目）
 > AI Agent 得特別注意本文所提到的「Response Pattern」。
 
 ---
@@ -290,6 +290,13 @@ private var userScanDebounce: DispatchWorkItem?
 ```swift
 @main
 struct IMRemovalApp: App {
+  init() {
+    UserDefaults.standard.register(defaults: [
+      "NSDisabledCharacterPaletteMenuItem": true,
+      "NSDisabledDictationMenuItem": true,
+    ])
+  }
+
   var body: some Scene {
     WindowGroup {
       ContentView().onDisappear {
@@ -304,6 +311,7 @@ struct IMRemovalApp: App {
 
 - 只有單一主要視窗情境；主視窗消失即結束 App。
 - 移除系統預設的「新建視窗」命令。
+- Phase 05：以 `UserDefaults.register(defaults:)` 停用 AppKit 自動插入的「Start Dictation…／Emoji & Symbols」選單項目，避免沙盒下讀取私有偏好 `com.apple.ironwood.support`；`Info.plist` 同步宣告兩個 `NSDisabled*MenuItem` 鍵。
 
 ### 4.5 FinderTrashHelper（Phase 04）
 
@@ -328,6 +336,13 @@ struct IMRemovalApp: App {
 ```swift
 @main
 struct IMRemovalApp: App {
+  init() {
+    UserDefaults.standard.register(defaults: [
+      "NSDisabledCharacterPaletteMenuItem": true,
+      "NSDisabledDictationMenuItem": true,
+    ])
+  }
+
   var body: some Scene {
     WindowGroup {
       ContentView().onDisappear {
@@ -342,6 +357,7 @@ struct IMRemovalApp: App {
 
 - 只有單一主要視窗情境；主視窗消失即結束 App。
 - 移除系統預設的「新建視窗」命令。
+- Phase 05：以 `UserDefaults.register(defaults:)` 停用 AppKit 自動插入的「Start Dictation…／Emoji & Symbols」選單項目，避免沙盒下讀取私有偏好 `com.apple.ironwood.support`；`Info.plist` 同步宣告兩個 `NSDisabled*MenuItem` 鍵。
 
 ---
 
@@ -453,7 +469,7 @@ IMRemovalApp (WindowGroup)
 | `IMRemoval/Sources/Modules/FinderTrashHelper.swift` | Phase 04：以 `NSAppleScript` 請 Finder 移至垃圾桶，回傳 `Outcome` 供 fallback。 |
 | `IMRemoval/Sources/Views/ContentView.swift` | 主畫面、分區表格、空／錯誤狀態、狀態橫幅、按鈕列、Alert 狀態機、`BoolComparator`、`String.i18n`。 |
 | `IMRemoval/IMRemoval.entitlements` | Sandbox 權限：`app-sandbox`、`automation.apple-events`。 |
-| `IMRemoval/Resources/Info.plist` | Bundle 基本資訊（名稱、執行檔、簽章 `INMU`）與 `NSAppleEventsUsageDescription`。 |
+| `IMRemoval/Resources/Info.plist` | Bundle 基本資訊（名稱、執行檔、簽章 `INMU`）、`NSAppleEventsUsageDescription` 與 `NSDisabled*MenuItem`。 |
 | `IMRemoval/Resources/{en,zh-Hans,zh-Hant}.lproj/Localizable.strings` | 三語系 UI 字串。 |
 | `Packages/DanielGalasko_FolderMonitor/Sources/FolderMonitor/FolderMonitor.swift` | 目錄監視第三方實作。 |
 | `makefile` | `lint`、`format`、`lintFormat`、`lintFormatUncommitted`。 |
@@ -501,7 +517,7 @@ make lintFormatUncommitted # 僅作用於 tracked 且未提交的 Swift 檔
 
 ---
 
-> ⚠️ **注意**：本文檔需要定期更新以反映最新程式碼狀態。最後更新：2026-12-21（Phase 04：OR001-T1／T2／T3／T6）。
+> ⚠️ **注意**：本文檔需要定期更新以反映最新程式碼狀態。最後更新：2026-12-21（Phase 05：停用 dictation／emoji 選單項目）。
 
 ---
 

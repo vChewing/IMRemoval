@@ -1,7 +1,7 @@
 # IMRemoval - DevPhases History Log.
 
 > 本文件作為 KnowledgeMemo4LLM.md 的附件單獨維護。
-> 最後更新：2026-12-21（Phase 04）
+> 最後更新：2026-12-21（Phase 05）
 > AI Agent 得特別注意 KnowledgeMemo4LLM.md 所提到的「Response Pattern」。
 
 ---
@@ -14,6 +14,7 @@
 | Phase 02 | OR001-T2：分區標題區分兩種移除路徑；確認框列出勾選項目與數量；`trash(completion:)` 結構化結果與背景處理；Finder 引導橫幅／完成通知與待處理追蹤；忙碌狀態與防重入；三語系新增文案。 |
 | Phase 03 | OR001-T3：`BundleItem.isRunning` 與掃描時執行中標記；確認框提前警告運行中項目；結果摘要與去重後運行中清單；提供結束程序（`terminateRunningItems`）與開啟鍵盤設定按鈕；三語系新增文案。 |
 | Phase 04 | OR001-T6：新增 `FinderTrashHelper` 以 `NSAppleScript` 嘗試請 Finder 將卷宗根層級項目移至垃圾桶，失敗自動退回 Finder 選取引導；補 `NSAppleEventsUsageDescription`（Info.plist 與三語系 InfoPlist.strings）；真機 TCC 與 MAS 審查驗證待辦。 |
+| Phase 05 | 跟進 `com.apple.ironwood.support` 沙盒訊息：以 `UserDefaults.register(defaults:)` 停用 AppKit 自動插入的 Start Dictation／Emoji & Symbols 選單項目（同步 Info.plist 宣告）；不改 entitlement。 |
 
 ---
 

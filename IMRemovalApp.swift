@@ -6,6 +6,17 @@ import SwiftUI
 
 @main
 struct IMRemovalApp: App {
+  // MARK: Lifecycle
+
+  init() {
+    UserDefaults.standard.register(defaults: [
+      "NSDisabledCharacterPaletteMenuItem": true,
+      "NSDisabledDictationMenuItem": true,
+    ])
+  }
+
+  // MARK: Internal
+
   var body: some Scene {
     WindowGroup {
       ContentView().onDisappear {
