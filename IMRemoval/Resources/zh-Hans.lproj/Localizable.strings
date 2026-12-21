@@ -1,3 +1,4 @@
+"i18n:button.dismissNotice" = "知道了";
 "i18n:button.openPublicFolder" = "开启卷宗根层级输入法安装目录";
 "i18n:button.openUserSpaceFolder" = "开启当前用户输入法安装目录";
 "i18n:button.removeTickedIME" = "移除选中的输入法";
@@ -11,7 +12,17 @@
 "i18n:fieldName.imeBundlePath.currentUser" = "档案路径 (当前用户目录内安装)";
 "i18n:fieldName.imeBundlePath.public" = "档案路径 (卷宗根目录层级安装)";
 "i18n:fieldName.imeTitle" = "输入法名称";
+"i18n:notice.finderGuidance.completed" = "已完成 Finder 手动移除。";
+"i18n:notice.finderGuidance.text" = "Finder 已开启并选中 %ld 项；请在 Finder 中将其移至垃圾桶，完成后列表会自动更新。";
 "i18n:notice.nothingSelected" = "您还没选择要删除的输入法";
-"i18n:notice.runningIMEs" = "正在运行的输入法：";
-"i18n:notice.willTrashTheTickedItems.description" = "免责声明：Mac App Store 审核委员会不允许一款沙箱应用直接从输入法安装目录移除输入法程序包。敝 App 会自动叫出 Finder 视窗、自动定位到这些程序包的位置，允许您自行将其拽入垃圾桶。\n\n接下来会自动叫出访达视窗、且会自动选中您要移除的输入法，由您亲自将相关的输入法程序包移入垃圾桶。\n\n您可能需要重新登入才可以清空垃圾桶，除非被您移入的输入法没有在运行。";
-"i18n:notice.willTrashTheTickedItems.title" = "接下来的步骤：";
+"i18n:notice.prompt.directSection" = "将直接移至垃圾桶（%ld 项）：";
+"i18n:notice.prompt.guidedSection" = "将通过 Finder 引导手动移除（%ld 项）：";
+"i18n:notice.result.failedCount" = "无法直接移至垃圾桶、已改由 Finder 引导：%ld 项";
+"i18n:notice.result.guidedCount" = "已开启 Finder 待手动移除：%ld 项";
+"i18n:notice.result.title" = "移除结果";
+"i18n:notice.result.trashedCount" = "已直接移至垃圾桶：%ld 项";
+"i18n:notice.runningIMEs" = "仍在运行的输入法：";
+"i18n:notice.willTrashTheTickedItems.description" = "请确认要移除的输入法。卷宗根层级目录的输入法受 App Sandbox 限制，无法直接移至垃圾桶；IMRemoval 会尝试通过 Finder 移至垃圾桶，若无法自动完成，则会开启 Finder 请您手动移至垃圾桶。";
+"i18n:notice.willTrashTheTickedItems.title" = "确认移除输入法";
+"i18n:section.root.title" = "卷宗根层级目录（需通过 Finder 移除）";
+"i18n:section.user.title" = "当前用户目录（可直接移至垃圾桶）";

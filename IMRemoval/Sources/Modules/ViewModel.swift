@@ -14,6 +14,25 @@ public enum ScanState: Equatable {
   case failed(String)
 }
 
+// MARK: - StatusNotice
+
+public enum StatusNotice: Equatable {
+  case finderGuidanceCompleted
+}
+
+// MARK: - TrashOperationResult
+
+public struct TrashOperationResult {
+  public let trashedItems: [BundleItem]
+  public let guidedItems: [BundleItem]
+  public let failedItems: [BundleItem]
+  public let runningItems: [BundleItem]
+
+  public var isEmpty: Bool {
+    trashedItems.isEmpty && guidedItems.isEmpty && failedItems.isEmpty && runningItems.isEmpty
+  }
+}
+
 // MARK: - ViewModel
 
 public class ViewModel: ObservableObject {
@@ -54,6 +73,15 @@ public class ViewModel: ObservableObject {
   @Published
   public private(set) var userScanState: ScanState = .idle
 
+  @Published
+  public private(set) var isProcessing = false
+
+  @Published
+  public private(set) var pendingFinderURLs: [URL] = []
+
+  @Published
+  public private(set) var statusNotice: StatusNotice?
+
   public var nothingTicked: Bool {
     rootBundles.filter(\.ticked).count + userBundles.filter(\.ticked).count == 0
   }
@@ -64,31 +92,58 @@ public class ViewModel: ObservableObject {
     }
   }
 
-  @discardableResult
-  public func trash() -> [BundleItem] {
-    var runningApps = [NSRunningApplication]()
-    let toTrashA: [BundleItem] = rootBundles.filter(\.ticked)
-    let toTrashB: [BundleItem] = userBundles.filter(\.ticked)
-    let toTrash: [BundleItem] = toTrashA + toTrashB
-    var urls = [URL]()
-    toTrash.forEach { bundleItem in
-      do {
-        try FileManager.default.trashItem(at: bundleItem.url, resultingItemURL: nil)
-      } catch {
-        urls.append(bundleItem.url)
+  public func trash(completion: @escaping (TrashOperationResult) -> ()) {
+    onMain { [weak self] in
+      guard let self = self else { return }
+      guard !self.isProcessing else { return }
+      self.isProcessing = true
+      self.statusNotice = nil
+      let rootTicked = self.rootBundles.filter(\.ticked)
+      let userTicked = self.userBundles.filter(\.ticked)
+
+      DispatchQueue.global(qos: .userInitiated).async {
+        var trashedItems: [BundleItem] = []
+        var failedUserItems: [BundleItem] = []
+        for item in userTicked {
+          do {
+            try FileManager.default.trashItem(at: item.url, resultingItemURL: nil)
+            trashedItems.append(item)
+          } catch {
+            failedUserItems.append(item)
+          }
+        }
+
+        self.onMain {
+          self.isProcessing = false
+          let guidedItems = rootTicked + failedUserItems
+          let finderURLs = guidedItems.map(\.url)
+          if finderURLs.isEmpty {
+            self.pendingFinderURLs = []
+          } else {
+            self.pendingFinderURLs = finderURLs
+            NSWorkspace.shared.activateFileViewerSelecting(finderURLs)
+          }
+          if !rootTicked.isEmpty { self.scan(global: true) }
+          if !userTicked.isEmpty { self.scan(global: false) }
+          let runningItems = self.runningItems(for: rootTicked + userTicked)
+          let result = TrashOperationResult(
+            trashedItems: trashedItems,
+            guidedItems: guidedItems,
+            failedItems: failedUserItems,
+            runningItems: runningItems
+          )
+          completion(result)
+        }
       }
-      runningApps.append(
-        contentsOf: NSRunningApplication.runningApplications(
-          withBundleIdentifier: bundleItem.identifier ?? ""
-        )
-      )
     }
-    if !urls.isEmpty {
-      NSWorkspace.shared.activateFileViewerSelecting(urls)
-    }
-    if !toTrashA.isEmpty { scan(global: true) }
-    if !toTrashB.isEmpty { scan(global: false) }
-    return runningApps.map(\.asBundleItem)
+  }
+
+  public func dismissPendingFinderGuidance() {
+    pendingFinderURLs = []
+  }
+
+  public func dismissStatusNotice() {
+    statusNotice = nil
   }
 
   // MARK: Internal
@@ -181,6 +236,30 @@ public class ViewModel: ObservableObject {
       userBundles = merged
       userScanState = newState
     }
+    updatePendingFinderTracking()
+  }
+
+  private func updatePendingFinderTracking() {
+    guard !pendingFinderURLs.isEmpty else { return }
+    let existingURLs = Set((rootBundles + userBundles).map(\.url))
+    let remaining = pendingFinderURLs.filter { existingURLs.contains($0) }
+    if remaining.isEmpty {
+      pendingFinderURLs = []
+      statusNotice = .finderGuidanceCompleted
+    } else if remaining.count != pendingFinderURLs.count {
+      pendingFinderURLs = remaining
+    }
+  }
+
+  private func runningItems(for items: [BundleItem]) -> [BundleItem] {
+    let identifiers = Set(items.compactMap(\.identifier))
+    guard !identifiers.isEmpty else { return [] }
+    var result: [BundleItem] = []
+    for app in NSWorkspace.shared.runningApplications {
+      guard let identifier = app.bundleIdentifier, identifiers.contains(identifier) else { continue }
+      result.append(app.asBundleItem)
+    }
+    return result
   }
 }
 

@@ -14,11 +14,7 @@ struct ContentView: View {
   @State
   private var highlightedUser: URL?
   @State
-  private var highlightedRunning: URL?
-  @State
   private var sortOrder = [KeyPathComparator(\BundleItem.path)]
-  @State
-  private var runningResults: [BundleItem] = []
   @State
   private var alertState: AlertState = .null {
     willSet {
@@ -31,11 +27,13 @@ struct ContentView: View {
 
   @State
   private var showAlert = false
+  @State
+  private var lastResult: TrashOperationResult?
 
   enum AlertState {
     case null
     case promptForRemoval
-    case listingRunningIMEsThatRemoved
+    case showingResult
 
     // MARK: Internal
 
@@ -43,21 +41,14 @@ struct ContentView: View {
       switch self {
       case .null: ""
       case .promptForRemoval: "i18n:notice.willTrashTheTickedItems.title".i18n
-      case .listingRunningIMEsThatRemoved: "i18n:notice.runningIMEs".i18n
-      }
-    }
-
-    var message: String? {
-      switch self {
-      case .null: nil
-      case .promptForRemoval: "i18n:notice.willTrashTheTickedItems.description".i18n
-      case .listingRunningIMEsThatRemoved: nil
+      case .showingResult: "i18n:notice.result.title".i18n
       }
     }
   }
 
   var body: some View {
     VStack(spacing: 5) {
+      statusBanner
       VSplitView {
         imeSection(global: true).frame(minHeight: 200)
         imeSection(global: false).frame(minHeight: 100)
@@ -74,46 +65,41 @@ struct ContentView: View {
         Button("i18n:button.rescan") {
           scan()
         }
+        .disabled(viewModel.isProcessing)
+        if viewModel.isProcessing {
+          ProgressView().controlSize(.small)
+        }
         Button {
           alertState = .promptForRemoval
         } label: {
           Label(title: { Text("i18n:button.removeTickedIME").bold() }, icon: { Image(systemName: "trash") })
         }
-        .disabled(viewModel.nothingTicked)
+        .disabled(viewModel.nothingTicked || viewModel.isProcessing || !viewModel.pendingFinderURLs.isEmpty)
         .alert(alertState.title, isPresented: $showAlert) {
-          Button("i18n:dialog.button.OK") {
-            switch alertState {
-            case .listingRunningIMEsThatRemoved:
+          switch alertState {
+          case .null:
+            EmptyView()
+          case .promptForRemoval:
+            Button("i18n:dialog.button.Cancel", role: .cancel) {
               alertState = .null
-              runningResults.removeAll()
-            case .null: break
-            case .promptForRemoval:
-              runningResults = viewModel.trash()
-              if runningResults.isEmpty {
-                alertState = .null
-              } else {
-                alertState = .listingRunningIMEsThatRemoved
-              }
             }
-          }
-          if alertState == .promptForRemoval {
-            Button("i18n:dialog.button.Cancel") {
+            Button("i18n:dialog.button.OK") {
+              beginTrash()
+            }
+          case .showingResult:
+            Button("i18n:dialog.button.OK", role: .cancel) {
               alertState = .null
+              lastResult = nil
             }
           }
         } message: {
           switch alertState {
-          case .null: EmptyView()
+          case .null:
+            EmptyView()
           case .promptForRemoval:
-            if let msg = alertState.message {
-              Text(msg)
-            }
-          case .listingRunningIMEsThatRemoved:
-            ForEach(runningResults) { resultItem in
-              HStack {
-                Text("\(resultItem.title) -> \(resultItem.path)")
-              }
-            }
+            promptMessage
+          case .showingResult:
+            resultMessage
           }
         }
       }.padding(.bottom, 10).padding([.horizontal], 10)
@@ -126,21 +112,112 @@ struct ContentView: View {
 
   // MARK: Private
 
+  private var tickedRootItems: [BundleItem] {
+    viewModel.rootBundles.filter(\.ticked)
+  }
+
+  private var tickedUserItems: [BundleItem] {
+    viewModel.userBundles.filter(\.ticked)
+  }
+
+  @ViewBuilder
+  private var statusBanner: some View {
+    if !viewModel.pendingFinderURLs.isEmpty {
+      bannerView(
+        icon: "folder",
+        text: String(format: "i18n:notice.finderGuidance.text".i18n, viewModel.pendingFinderURLs.count),
+        action: viewModel.dismissPendingFinderGuidance
+      )
+    } else if let notice = viewModel.statusNotice {
+      switch notice {
+      case .finderGuidanceCompleted:
+        bannerView(
+          icon: "checkmark.circle",
+          text: "i18n:notice.finderGuidance.completed".i18n,
+          action: viewModel.dismissStatusNotice
+        )
+      }
+    }
+  }
+
+  private func bannerView(icon: String, text: String, action: @escaping () -> ()) -> some View {
+    HStack(spacing: 8) {
+      Image(systemName: icon)
+      Text(text)
+      Spacer()
+      Button("i18n:button.dismissNotice".i18n, action: action)
+        .controlSize(.small)
+    }
+    .padding(.horizontal, 10)
+    .padding(.vertical, 8)
+    .background(Color.accentColor.opacity(0.12))
+    .clipShape(RoundedRectangle(cornerRadius: 6))
+    .padding(.horizontal, 10)
+    .padding(.top, 8)
+  }
+
+  @ViewBuilder
+  private var promptMessage: some View {
+    Text("i18n:notice.willTrashTheTickedItems.description".i18n)
+    if !tickedUserItems.isEmpty {
+      Text(String(format: "i18n:notice.prompt.directSection".i18n, tickedUserItems.count))
+      ForEach(tickedUserItems) { item in
+        Text("• \(item.title)")
+      }
+    }
+    if !tickedRootItems.isEmpty {
+      Text(String(format: "i18n:notice.prompt.guidedSection".i18n, tickedRootItems.count))
+      ForEach(tickedRootItems) { item in
+        Text("• \(item.title)")
+      }
+    }
+  }
+
+  @ViewBuilder
+  private var resultMessage: some View {
+    if let result = lastResult {
+      if !result.trashedItems.isEmpty {
+        Text(String(format: "i18n:notice.result.trashedCount".i18n, result.trashedItems.count))
+      }
+      if !result.guidedItems.isEmpty {
+        Text(String(format: "i18n:notice.result.guidedCount".i18n, result.guidedItems.count))
+        ForEach(result.guidedItems) { item in
+          Text("• \(item.title)")
+        }
+      }
+      if !result.failedItems.isEmpty {
+        Text(String(format: "i18n:notice.result.failedCount".i18n, result.failedItems.count))
+      }
+      if !result.runningItems.isEmpty {
+        Text("i18n:notice.runningIMEs".i18n)
+        ForEach(result.runningItems) { item in
+          Text("• \(item.title)")
+        }
+      }
+    }
+  }
+
   @ViewBuilder
   private func imeSection(global: Bool) -> some View {
-    switch global ? viewModel.rootScanState : viewModel.userScanState {
-    case let .failed(message):
-      scanFailureView(message: message, global: global)
-    case .idle:
-      ProgressView()
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    case .loaded:
-      if (global ? viewModel.rootBundles : viewModel.userBundles).isEmpty {
-        emptyStateView(global: global)
-      } else if global {
-        rootTable
-      } else {
-        userTable
+    VStack(alignment: .leading, spacing: 4) {
+      Text(global ? "i18n:section.root.title".i18n : "i18n:section.user.title".i18n)
+        .font(.headline)
+        .padding(.horizontal, 8)
+        .padding(.top, 6)
+      switch global ? viewModel.rootScanState : viewModel.userScanState {
+      case let .failed(message):
+        scanFailureView(message: message, global: global)
+      case .idle:
+        ProgressView()
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+      case .loaded:
+        if (global ? viewModel.rootBundles : viewModel.userBundles).isEmpty {
+          emptyStateView(global: global)
+        } else if global {
+          rootTable
+        } else {
+          userTable
+        }
       }
     }
   }
@@ -258,6 +335,17 @@ struct ContentView: View {
     withAnimation {
       viewModel.scan(global: true)
       viewModel.scan(global: false)
+    }
+  }
+
+  private func beginTrash() {
+    viewModel.trash { result in
+      lastResult = result
+      if result.isEmpty {
+        alertState = .null
+      } else {
+        alertState = .showingResult
+      }
     }
   }
 

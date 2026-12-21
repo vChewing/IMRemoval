@@ -1,3 +1,4 @@
+"i18n:button.dismissNotice" = "Dismiss";
 "i18n:button.openPublicFolder" = "Open Public IME Folder";
 "i18n:button.openUserSpaceFolder" = "Open Current User IME Folder";
 "i18n:button.removeTickedIME" = "Remove Ticked IMEs";
@@ -11,7 +12,17 @@
 "i18n:fieldName.imeBundlePath.currentUser" = "Path (User-Space Installation)";
 "i18n:fieldName.imeBundlePath.public" = "Path (Root-Level Installation)";
 "i18n:fieldName.imeTitle" = "Name";
+"i18n:notice.finderGuidance.completed" = "Manual removal in Finder is complete.";
+"i18n:notice.finderGuidance.text" = "Finder is open with %ld item(s) selected. Move them to the Trash in Finder; the list will update automatically when done.";
 "i18n:notice.nothingSelected" = "You did not selected any Input Method.";
+"i18n:notice.prompt.directSection" = "Will be moved directly to the Trash (%ld):";
+"i18n:notice.prompt.guidedSection" = "Needs Finder guidance for manual removal (%ld):";
+"i18n:notice.result.failedCount" = "Could not be trashed directly and was handed to Finder: %ld";
+"i18n:notice.result.guidedCount" = "Opened in Finder for manual removal: %ld";
+"i18n:notice.result.title" = "Removal Result";
+"i18n:notice.result.trashedCount" = "Moved directly to the Trash: %ld";
 "i18n:notice.runningIMEs" = "Running IMEs:";
-"i18n:notice.willTrashTheTickedItems.description" = "Disclaimer: Mac App Store Review Board does not allow a Sandboxed application to directly remove app bundles from input method directories. This app instead automatically locate the input method bundle you want to remove in Finder, allowing you to trash it.\n\nA Finder window will pop-up with your ticked input methods automatically chosen in it. This Finder window can allow you manually trash them by yourself.\n\nYou may need to re-login into macOS to empty the trash, unless the trashed IMEs are not running.";
-"i18n:notice.willTrashTheTickedItems.title" = "Attention: Next Steps.";
+"i18n:notice.willTrashTheTickedItems.description" = "Please confirm the input methods to remove. Input methods in the root-level folder cannot be trashed directly because of App Sandbox; IMRemoval will ask Finder to move them to the Trash, and will open Finder for manual removal if needed.";
+"i18n:notice.willTrashTheTickedItems.title" = "Confirm IME Removal";
+"i18n:section.root.title" = "Root-Level Folder (Needs Finder to Remove)";
+"i18n:section.user.title" = "Current User Folder (Can Trash Directly)";
