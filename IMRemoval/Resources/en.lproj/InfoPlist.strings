@@ -9,3 +9,4 @@
 CFBundleName = "Input Methods Removal Tool";
 CFBundleDisplayName = "Input Methods Removal Tool";
 NSHumanReadableCopyright = "(c) 2023 and onwards The vChewing Project (MIT License).";
+NSAppleEventsUsageDescription = "IMRemoval asks Finder to move the input method bundles you selected to the Trash when removing root-level input methods.";

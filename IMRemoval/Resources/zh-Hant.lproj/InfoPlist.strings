@@ -9,3 +9,4 @@
 CFBundleName = "輸入法移除工具";
 CFBundleDisplayName = "輸入法移除工具";
 NSHumanReadableCopyright = "(c) 2023 and onwards The vChewing Project (MIT License).";
+NSAppleEventsUsageDescription = "IMRemoval 在移除卷宗根層級的輸入法時，會請 Finder 將您選取的輸入法程式包移至垃圾桶。";

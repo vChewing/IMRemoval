@@ -28,9 +28,12 @@ public struct TrashOperationResult {
   public let guidedItems: [BundleItem]
   public let failedItems: [BundleItem]
   public let runningItems: [BundleItem]
+  public let finderAutomationMovedItems: [BundleItem]
+  public let finderAutomationErrorMessage: String?
 
   public var isEmpty: Bool {
     trashedItems.isEmpty && guidedItems.isEmpty && failedItems.isEmpty && runningItems.isEmpty
+      && finderAutomationMovedItems.isEmpty
   }
 }
 
@@ -114,26 +117,44 @@ public class ViewModel: ObservableObject {
           }
         }
 
-        self.onMain {
-          self.isProcessing = false
-          let guidedItems = rootTicked + failedUserItems
-          let finderURLs = guidedItems.map(\.url)
-          if finderURLs.isEmpty {
-            self.pendingFinderURLs = []
-          } else {
-            self.pendingFinderURLs = finderURLs
-            NSWorkspace.shared.activateFileViewerSelecting(finderURLs)
+        let finish: (FinderTrashHelper.Outcome?) -> () = { outcome in
+          self.onMain {
+            self.isProcessing = false
+            var automationMoved: [BundleItem] = []
+            var automationFailed: [BundleItem] = []
+            var automationError: String?
+            if let outcome = outcome {
+              automationMoved = rootTicked.filter { outcome.movedURLs.contains($0.url) }
+              automationFailed = rootTicked.filter { outcome.failedURLs.contains($0.url) }
+              automationError = outcome.errorMessage
+            }
+            let guidedItems = automationFailed + failedUserItems
+            let finderURLs = guidedItems.map(\.url)
+            if finderURLs.isEmpty {
+              self.pendingFinderURLs = []
+            } else {
+              self.pendingFinderURLs = finderURLs
+              NSWorkspace.shared.activateFileViewerSelecting(finderURLs)
+            }
+            if !rootTicked.isEmpty { self.scan(global: true) }
+            if !userTicked.isEmpty { self.scan(global: false) }
+            let runningItems = self.runningItems(for: rootTicked + userTicked)
+            let result = TrashOperationResult(
+              trashedItems: trashedItems,
+              guidedItems: guidedItems,
+              failedItems: failedUserItems,
+              runningItems: runningItems,
+              finderAutomationMovedItems: automationMoved,
+              finderAutomationErrorMessage: automationError
+            )
+            completion(result)
           }
-          if !rootTicked.isEmpty { self.scan(global: true) }
-          if !userTicked.isEmpty { self.scan(global: false) }
-          let runningItems = self.runningItems(for: rootTicked + userTicked)
-          let result = TrashOperationResult(
-            trashedItems: trashedItems,
-            guidedItems: guidedItems,
-            failedItems: failedUserItems,
-            runningItems: runningItems
-          )
-          completion(result)
+        }
+
+        if rootTicked.isEmpty {
+          finish(nil)
+        } else {
+          FinderTrashHelper.moveToTrash(rootTicked.map(\.url), completion: finish)
         }
       }
     }

@@ -22,6 +22,8 @@
 "i18n:notice.prompt.guidedSection" = "Needs Finder guidance for manual removal (%ld):";
 "i18n:notice.prompt.runningWarning" = "Warning: the following ticked input methods are running (%ld):";
 "i18n:notice.result.failedCount" = "Could not be trashed directly and was handed to Finder: %ld";
+"i18n:notice.result.finderAutomationCount" = "Moved to the Trash via Finder: %ld";
+"i18n:notice.result.finderFallback" = "Finder automation did not complete; Finder was opened to guide manual removal.";
 "i18n:notice.result.guidedCount" = "Opened in Finder for manual removal: %ld";
 "i18n:notice.result.title" = "Removal Result";
 "i18n:notice.result.trashedCount" = "Moved directly to the Trash: %ld";

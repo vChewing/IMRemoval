@@ -207,6 +207,14 @@ struct ContentView: View {
       if !result.trashedItems.isEmpty {
         Text(String(format: "i18n:notice.result.trashedCount".i18n, result.trashedItems.count))
       }
+      if !result.finderAutomationMovedItems.isEmpty {
+        Text(
+          String(
+            format: "i18n:notice.result.finderAutomationCount".i18n,
+            result.finderAutomationMovedItems.count
+          )
+        )
+      }
       if !result.guidedItems.isEmpty {
         Text(String(format: "i18n:notice.result.guidedCount".i18n, result.guidedItems.count))
         ForEach(result.guidedItems) { item in
@@ -215,6 +223,9 @@ struct ContentView: View {
       }
       if !result.failedItems.isEmpty {
         Text(String(format: "i18n:notice.result.failedCount".i18n, result.failedItems.count))
+      }
+      if result.finderAutomationErrorMessage != nil, !result.guidedItems.isEmpty {
+        Text("i18n:notice.result.finderFallback".i18n)
       }
       if !result.runningItems.isEmpty {
         Text("i18n:notice.runningIMEs.description".i18n)

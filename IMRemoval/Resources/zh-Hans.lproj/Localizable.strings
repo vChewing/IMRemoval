@@ -22,6 +22,8 @@
 "i18n:notice.prompt.guidedSection" = "将通过 Finder 引导手动移除（%ld 项）：";
 "i18n:notice.prompt.runningWarning" = "警告：下列已勾选的输入法仍在运行中（%ld 项）：";
 "i18n:notice.result.failedCount" = "无法直接移至垃圾桶、已改由 Finder 引导：%ld 项";
+"i18n:notice.result.finderAutomationCount" = "已通过 Finder 移至垃圾桶：%ld 项";
+"i18n:notice.result.finderFallback" = "Finder 自动化未完成，已改为开启 Finder 选中并引导手动移除。";
 "i18n:notice.result.guidedCount" = "已开启 Finder 待手动移除：%ld 项";
 "i18n:notice.result.title" = "移除结果";
 "i18n:notice.result.trashedCount" = "已直接移至垃圾桶：%ld 项";
