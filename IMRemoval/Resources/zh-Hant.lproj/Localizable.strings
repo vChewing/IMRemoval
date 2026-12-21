@@ -1,3 +1,4 @@
+"i18n:badge.running" = "執行中";
 "i18n:button.dismissNotice" = "知道了";
 "i18n:button.openPublicFolder" = "開啟卷宗根層級輸入法安裝目錄";
 "i18n:button.openUserSpaceFolder" = "開啟當前使用者輸入法安裝目錄";
@@ -5,6 +6,8 @@
 "i18n:button.rescan" = "再次掃描";
 "i18n:dialog.button.Cancel" = "取消";
 "i18n:dialog.button.OK" = "確定";
+"i18n:dialog.button.openKeyboardSettings" = "開啟鍵盤設定";
+"i18n:dialog.button.terminateRunning" = "結束這些程序";
 "i18n:emptyState.noIMEs.description" = "此目錄目前沒有任何第三方輸入法。";
 "i18n:emptyState.noIMEs.title" = "沒有已安裝的第三方輸入法";
 "i18n:errorState.scanFailed.description" = "請確認目錄權限後再試一次。";
@@ -17,11 +20,14 @@
 "i18n:notice.nothingSelected" = "您還沒有選擇要刪除的輸入法";
 "i18n:notice.prompt.directSection" = "將直接移至垃圾桶（%ld 項）：";
 "i18n:notice.prompt.guidedSection" = "將透過 Finder 引導手動移除（%ld 項）：";
+"i18n:notice.prompt.runningWarning" = "警告：下列已勾選的輸入法仍在執行中（%ld 項）：";
 "i18n:notice.result.failedCount" = "無法直接移至垃圾桶、已改由 Finder 引導：%ld 項";
 "i18n:notice.result.guidedCount" = "已開啟 Finder 待手動移除：%ld 項";
 "i18n:notice.result.title" = "移除結果";
 "i18n:notice.result.trashedCount" = "已直接移至垃圾桶：%ld 項";
 "i18n:notice.runningIMEs" = "仍在執行的輸入法：";
+"i18n:notice.runningIMEs.description" = "建議先切換至其他輸入來源，或結束這些程序；否則可能需要重新登入才能清空垃圾桶。";
+"i18n:notice.terminatedApps" = "已要求 %ld 個輸入法程序結束。";
 "i18n:notice.willTrashTheTickedItems.description" = "請確認要移除的輸入法。卷宗根層級目錄的輸入法受 App Sandbox 限制，無法直接移至垃圾桶；IMRemoval 會嘗試透過 Finder 移至垃圾桶，若無法自動完成，則會開啟 Finder 請您手動移至垃圾桶。";
 "i18n:notice.willTrashTheTickedItems.title" = "確認移除輸入法";
 "i18n:section.root.title" = "卷宗根層級目錄（需透過 Finder 移除）";

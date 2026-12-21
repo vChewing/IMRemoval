@@ -1,7 +1,7 @@
 # IMRemoval - 格物致知專用文件
 
 > 本文檔供 AI Agent 在每次幹活前迅速了解專案全貌。
-> 最後更新：2026-12-21（Phase 02：OR001-T2）
+> 最後更新：2026-12-21（Phase 03：OR001-T3）
 > AI Agent 得特別注意本文所提到的「Response Pattern」。
 
 ---
@@ -82,8 +82,8 @@ IMRemoval/
 | 層級 | 組件 | 說明 |
 | --- | --- | --- |
 | **App 入口** | `IMRemovalApp` | `WindowGroup` 載入 `ContentView`；主視窗關閉時呼叫 `NSApplication.shared.terminate`；移除「新建視窗」命令。 |
-| **UI 層** | `ContentView` | 兩個分區表格（各有標題）、空／錯誤狀態、狀態橫幅、按鈕列、Alert 狀態機、排序比較器。 |
-| **狀態／業務邏輯** | `ViewModel` | 單例 `ObservableObject`；主執行緒掃描、合併保留勾選狀態、監聽資料夾變化、非同步 `trash(completion:)` 與 Finder 引導追蹤。 |
+| **UI 層** | `ContentView` | 兩個分區表格（各有標題、執行中標記）、空／錯誤狀態、狀態橫幅、按鈕列、Alert 狀態機、排序比較器。 |
+| **狀態／業務邏輯** | `ViewModel` | 單例 `ObservableObject`；主執行緒掃描、合併保留勾選狀態、監聽資料夾變化、非同步 `trash(completion:)`、執行中狀態查詢與程序結束。 |
 | **資料模型** | `BundleItem` | 單一輸入法 bundle 的呈現資料（標題、路徑、圖示、識別碼、可執行檔名、勾選狀態）。 |
 | **目錄監視** | `FolderMonitor`（本地 SPM 套件） | 以 `DispatchSource.makeFileSystemObjectSource` 監聽目錄寫入事件；ViewModel 已啟動監視並以防抖回到主執行緒掃描。 |
 | **國際化** | `Localizable.strings` × 3 語系 | 程式以 `"i18n:..."` 鍵查表；`String.i18n` 擴充呼叫 `NSLocalizedString`。 |
@@ -116,6 +116,7 @@ public struct BundleItem: Hashable, Identifiable {
     public var iconString: String        // 推導出的 .icns 路徑
     public var identifier: String?       // CFBundleIdentifier
     public var executableName: String?   // executableURL?.lastPathComponent
+    public var isRunning: Bool           // Phase 03：掃描時比對執行中程序
 
     public var id: URL { url }           // 以 URL 作為 Identifiable 識別
     public var bundleIcon: some View     // 16×16 圖示，失敗時使用 AppIconFallback
@@ -141,10 +142,11 @@ public enum ScanState: Equatable {
 ```swift
 public enum StatusNotice: Equatable {
     case finderGuidanceCompleted
+    case terminatedRunningApps(Int)
 }
 ```
 
-用於狀態橫幅的 Finder 手動移除完成通知。
+用於狀態橫幅：Finder 手動移除完成通知，以及請求結束輸入法程序後的提示。
 
 ### 3.4 TrashOperationResult
 
@@ -153,7 +155,7 @@ public struct TrashOperationResult {
     public let trashedItems: [BundleItem]       // 使用者域直接 trashItem 成功
     public let guidedItems: [BundleItem]        // 需 Finder 手動引導（root + 使用者域失敗）
     public let failedItems: [BundleItem]        // 使用者域 trashItem 失敗者
-    public let runningItems: [BundleItem]       // 相關執行中輸入法
+    public let runningItems: [BundleItem]       // 去重後的執行中輸入法
     public var isEmpty: Bool
 }
 ```
@@ -220,15 +222,21 @@ private var userScanDebounce: DispatchWorkItem?
 2. 列出目錄內容時忽略以 `.` 開頭的項目，只接受目錄且符合 `.app` 副檔名或存在 `Contents/Info.plist` 者，再以 `Bundle(url:)` 建立 `BundleItem`。
 3. 目錄不存在（`NSFileReadNoSuchFileError`／`NSFileNoSuchFileError`）視為空目錄；其他錯誤記錄 `localizedDescription` 並設為 `.failed`。
 4. 依 URL 合併舊清單的 `ticked` 狀態，以路徑排序（`localizedStandardCompare`）。
+5. 以 `NSWorkspace.shared.runningApplications` 的 bundle identifier 集合標記每個 `BundleItem.isRunning`。
 
 **`trash(completion:)`**：
 
 1. 於主執行緒檢查 `isProcessing`（防重入），設為 `true`、清除 `statusNotice`；快照已勾選的 `rootTicked`、`userTicked`。
 2. 背景佇列對 `userTicked` 逐項呼叫 `FileManager.default.trashItem`，成功者列入 `trashedItems`，失敗者列入 `failedUserItems`。
 3. 回到主執行緒：`guidedItems = rootTicked + failedUserItems`；若有 guided URL 則設定 `pendingFinderURLs` 並以 `NSWorkspace.shared.activateFileViewerSelecting` 開啟 Finder 選取；否則清空 pending。
-4. 重新掃描受影響目錄；以 `runningItems(for:)` 查詢執行中輸入法。
+4. 重新掃描受影響目錄；以 `runningItems(for:)` 查詢去重後的執行中輸入法（同一 bundle identifier 僅保留一筆）。
 5. 建構 `TrashOperationResult` 並回呼 `completion`；`isProcessing` 設回 `false`。
 6. `updatePendingFinderTracking()` 於掃描後追蹤 `pendingFinderURLs`：全部不存在時清空並設定 `statusNotice = .finderGuidanceCompleted`。
+
+**`terminateRunningItems(_:)`**：
+
+- 對 `items` 的 bundle identifier 集合在 `NSWorkspace.shared.runningApplications` 中符合者呼叫 `terminate()`（best-effort，回傳成功次數）。
+- 成功時設定 `statusNotice = .terminatedRunningApps(count)`，並於 0.6 秒後重新掃描兩域更新執行中標記。
 
 **其他公開方法**：`dismissPendingFinderGuidance()`、`dismissStatusNotice()`。
 
@@ -254,14 +262,16 @@ private var userScanDebounce: DispatchWorkItem?
 - `@ObservedObject var viewModel = ViewModel.shared`
 - 狀態：`highlightedRoot`／`highlightedUser`（選取列 URL）、`sortOrder`（預設依 `BundleItem.path` 排序）、`alertState`、`showAlert`、`lastResult: TrashOperationResult?`。
 - 主體為 `VStack`：
-  - 狀態橫幅 `statusBanner`：`pendingFinderURLs` 非空時顯示 Finder 引導提示與「知道了」按鈕；否則依 `statusNotice` 顯示 Finder 完成通知。
-  - `VSplitView` 內含兩個分區 `imeSection(global:)`，各有標題（`i18n:section.root.title`／`i18n:section.user.title`）；依 `ScanState` 顯示載入中、錯誤、空狀態或 `Table`。
+  - 狀態橫幅 `statusBanner`：`pendingFinderURLs` 非空時顯示 Finder 引導提示與「知道了」按鈕；否則依 `statusNotice` 顯示 Finder 完成通知或程序結束提示。
+  - `VSplitView` 內含兩個分區 `imeSection(global:)`，各有標題；依 `ScanState` 顯示載入中、錯誤、空狀態或 `Table`。名稱欄在 `isRunning` 時顯示「執行中」標記（`i18n:badge.running`）。
   - 底部按鈕列：開啟兩個安裝目錄、再次掃描（處理中停用）、處理中顯示 `ProgressView`、移除選中的輸入法（未勾選、處理中或有待處理 Finder 引導時停用）。
-  - `.alert`：`.promptForRemoval` 以 `promptMessage` 列出直接移至垃圾桶與需 Finder 引導的項目名稱、數量；`.showingResult` 以 `resultMessage` 顯示數量摘要與執行中清單。
+  - `.alert`：
+    - `.promptForRemoval`：`promptMessage` 列出直接移至垃圾桶與需 Finder 引導的項目名稱、數量，以及已勾選且正在執行中的警告（`i18n:notice.prompt.runningWarning`）。
+    - `.showingResult`：`resultMessage` 顯示各類數量摘要、執行中提示與清單；有執行中項目時提供「結束這些程序」與「開啟鍵盤設定」按鈕，以及「確定」。
 - `.onAppear` 觸發初始掃描（`scan()` 以 `withAnimation` 呼叫兩域掃描）。
 - 內嵌 `BoolComparator: SortComparator` 用於 Boolean 欄位排序。
 - 檔尾 `String.i18n`（`fileprivate`）呼叫 `NSLocalizedString(self, comment: "")`。
-- 其他 helper：`revealInFinder(_:)`、`openFolder(global:)`、`beginTrash()`。
+- 其他 helper：`revealInFinder(_:)`、`openFolder(global:)`、`openKeyboardSettings()`（macOS 13+ 用 `x-apple.systempreferences:com.apple.Keyboard-Settings.extension`，macOS 12 用 `x-apple.systempreferences:com.apple.preference.keyboard`）、`beginTrash()`。
 
 ### 4.4 IMRemovalApp
 
@@ -317,7 +327,9 @@ IMRemovalApp (WindowGroup)
 | 勾選批量移除 | ✅ | 兩個清單共用勾選狀態集合與「移除」按鈕。 |
 | 使用者域直接移至垃圾桶 | ✅ | `FileManager.trashItem`（背景執行，非同步回呼）。 |
 | 全域域 Finder 引導 | ✅ | 沙盒限制下以 `activateFileViewerSelecting` 叫出 Finder 並選取，顯示待處理與完成通知。 |
-| 執行中輸入法提示 | ✅ | 移除後以 bundle identifier 比對 `NSRunningApplication`。 |
+| 執行中輸入法狀態 | ✅ | 掃描時以 bundle identifier 比對 `NSRunningApplication`；列表標記、確認警告、結果清單。 |
+| 結束執行中程序 | ✅ | 結果 Alert 按鈕呼叫 `terminateRunningItems`（best-effort，需真機確認沙盒權限）。 |
+| 開啟鍵盤設定 | ✅ | 結果 Alert 按鈕依系統版本開啟對應 System Preferences／Settings URL。 |
 | 目錄監視自動刷新 | ✅ | Phase 01 起已啟動 `FolderMonitor`，回呼經主執行緒防抖後重新掃描。 |
 | 再次掃描 | ✅ | 按鈕手動重新掃描兩域；處理中停用。 |
 | 勾選狀態保留 | ✅ | 重新掃描依 URL 合併，保留仍存在項目的勾選狀態。 |
@@ -328,9 +340,9 @@ IMRemovalApp (WindowGroup)
 | 功能 | 狀態 | 說明 |
 | --- | --- | --- |
 | 分區語義化 | ✅ | 兩個表格各有標題並標示是否可直接移至垃圾桶。 |
-| 直接操作物件清單 | ✅ | 確認框列出實際勾選項目與分組數量。 |
+| 直接操作物件清單 | ✅ | 確認框列出實際勾選項目、分組數量與執行中警告。 |
 | 移除結果摘要 | ✅ | 顯示直接移至垃圾桶、待手動移除、失敗與執行中數量。 |
-| 狀態橫幅 | ✅ | Finder 引導待處理與 Finder 手動完成（可關閉）。 |
+| 狀態橫幅 | ✅ | Finder 引導待處理、Finder 手動完成、程序結束提示（可關閉）。 |
 | 忙碌與防重入 | ✅ | `isProcessing` 期間停用按鈕並顯示進度；待 Finder 引導期間停用移除按鈕。 |
 | 排序 | ✅ | 表頭排序；預設依路徑排序，勾選欄具 `BoolComparator`。 |
 | 雙擊在 Finder 顯示 | ✅ | 雙擊圖示、名稱或路徑皆可。 |
@@ -356,8 +368,8 @@ IMRemovalApp (WindowGroup)
 
 ### 8.1 當前已知問題
 
-1. **執行中狀態僅在移除後顯示**：掃描時未預先標示正在執行的輸入法（待 Phase 03）。
-2. **無測試目標**：專案目前沒有 XCTest／Swift Test 目標，驗證以建置與手動測試為主。
+1. **`terminateRunningItems` 為 best-effort**：沙盒下對第三方執行中程序呼叫 `terminate()` 的實際權限與成功率需於真機確認；失敗時目前不會顯示個別原因。
+2. **無自動化測試目標**：專案目前沒有 XCTest／Swift Test 目標，驗證以建置與手動測試為主。
 3. **OR001-T4／T5 尚未處理**：欄寬固定、勾選框標籤為全形空白（不利 VoiceOver）、i18n 鍵整理等依指示暫時擱置。
 
 ### 8.2 開發注意事項
@@ -434,7 +446,7 @@ make lintFormatUncommitted # 僅作用於 tracked 且未提交的 Swift 檔
 
 ---
 
-> ⚠️ **注意**：本文檔需要定期更新以反映最新程式碼狀態。最後更新：2026-12-21（Phase 02：OR001-T2）。
+> ⚠️ **注意**：本文檔需要定期更新以反映最新程式碼狀態。最後更新：2026-12-21（Phase 03：OR001-T3）。
 
 ---
 

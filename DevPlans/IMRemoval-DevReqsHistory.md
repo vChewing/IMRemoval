@@ -1,7 +1,7 @@
 # IMRemoval - DevPhases History Log.
 
 > 本文件作為 KnowledgeMemo4LLM.md 的附件單獨維護。
-> 最後更新：2026-12-21（Phase 02）
+> 最後更新：2026-12-21（Phase 03）
 > AI Agent 得特別注意 KnowledgeMemo4LLM.md 所提到的「Response Pattern」。
 
 ---
@@ -12,6 +12,7 @@
 |------|----------|
 | Phase 01 | OR001-T1：修正 `trash()` 重複附加使用者域項目；`scan()` 切回主執行緒並啟動 `FolderMonitor`（含防抖）；以 URL 合併清單保留勾選狀態；過濾隱藏檔與非 bundle 項目；新增 `ScanState` 與空狀態／讀取失敗 UI（三語系同步）。 |
 | Phase 02 | OR001-T2：分區標題區分兩種移除路徑；確認框列出勾選項目與數量；`trash(completion:)` 結構化結果與背景處理；Finder 引導橫幅／完成通知與待處理追蹤；忙碌狀態與防重入；三語系新增文案。 |
+| Phase 03 | OR001-T3：`BundleItem.isRunning` 與掃描時執行中標記；確認框提前警告運行中項目；結果摘要與去重後運行中清單；提供結束程序（`terminateRunningItems`）與開啟鍵盤設定按鈕；三語系新增文案。 |
 
 ---
 

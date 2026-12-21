@@ -87,6 +87,18 @@ struct ContentView: View {
               beginTrash()
             }
           case .showingResult:
+            if let result = lastResult, !result.runningItems.isEmpty {
+              Button("i18n:dialog.button.terminateRunning") {
+                _ = viewModel.terminateRunningItems(result.runningItems)
+                alertState = .null
+                lastResult = nil
+              }
+              Button("i18n:dialog.button.openKeyboardSettings") {
+                openKeyboardSettings()
+                alertState = .null
+                lastResult = nil
+              }
+            }
             Button("i18n:dialog.button.OK", role: .cancel) {
               alertState = .null
               lastResult = nil
@@ -120,6 +132,10 @@ struct ContentView: View {
     viewModel.userBundles.filter(\.ticked)
   }
 
+  private var tickedRunningItems: [BundleItem] {
+    (tickedRootItems + tickedUserItems).filter(\.isRunning)
+  }
+
   @ViewBuilder
   private var statusBanner: some View {
     if !viewModel.pendingFinderURLs.isEmpty {
@@ -134,6 +150,12 @@ struct ContentView: View {
         bannerView(
           icon: "checkmark.circle",
           text: "i18n:notice.finderGuidance.completed".i18n,
+          action: viewModel.dismissStatusNotice
+        )
+      case let .terminatedRunningApps(count):
+        bannerView(
+          icon: "checkmark.circle",
+          text: String(format: "i18n:notice.terminatedApps".i18n, count),
           action: viewModel.dismissStatusNotice
         )
       }
@@ -171,6 +193,12 @@ struct ContentView: View {
         Text("• \(item.title)")
       }
     }
+    if !tickedRunningItems.isEmpty {
+      Text(String(format: "i18n:notice.prompt.runningWarning".i18n, tickedRunningItems.count))
+      ForEach(tickedRunningItems) { item in
+        Text("• \(item.title)")
+      }
+    }
   }
 
   @ViewBuilder
@@ -189,7 +217,7 @@ struct ContentView: View {
         Text(String(format: "i18n:notice.result.failedCount".i18n, result.failedItems.count))
       }
       if !result.runningItems.isEmpty {
-        Text("i18n:notice.runningIMEs".i18n)
+        Text("i18n:notice.runningIMEs.description".i18n)
         ForEach(result.runningItems) { item in
           Text("• \(item.title)")
         }
@@ -276,7 +304,14 @@ struct ContentView: View {
         }
       }.width(42)
       TableColumn("i18n:fieldName.imeTitle", value: \.title) { thisLine in
-        Text(thisLine.title).onTapGesture(count: 2) {
+        HStack(spacing: 6) {
+          Text(thisLine.title)
+          if thisLine.isRunning {
+            Text("i18n:badge.running".i18n)
+              .font(.caption)
+              .foregroundStyle(.secondary)
+          }
+        }.onTapGesture(count: 2) {
           revealInFinder(thisLine)
         }
       }.width(170)
@@ -304,7 +339,14 @@ struct ContentView: View {
         }
       }.width(42)
       TableColumn("i18n:fieldName.imeTitle", value: \.title) { thisLine in
-        Text(thisLine.title).onTapGesture(count: 2) {
+        HStack(spacing: 6) {
+          Text(thisLine.title)
+          if thisLine.isRunning {
+            Text("i18n:badge.running".i18n)
+              .font(.caption)
+              .foregroundStyle(.secondary)
+          }
+        }.onTapGesture(count: 2) {
           revealInFinder(thisLine)
         }
       }.width(170)
@@ -329,6 +371,17 @@ struct ContentView: View {
 
   private func openFolderButtonTitle(global: Bool) -> String {
     (global ? "i18n:button.openPublicFolder" : "i18n:button.openUserSpaceFolder").i18n
+  }
+
+  private func openKeyboardSettings() {
+    let urlString: String
+    if #available(macOS 13.0, *) {
+      urlString = "x-apple.systempreferences:com.apple.Keyboard-Settings.extension"
+    } else {
+      urlString = "x-apple.systempreferences:com.apple.preference.keyboard"
+    }
+    guard let url = URL(string: urlString) else { return }
+    NSWorkspace.shared.open(url)
   }
 
   private func scan() {

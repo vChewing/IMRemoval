@@ -18,6 +18,7 @@ public enum ScanState: Equatable {
 
 public enum StatusNotice: Equatable {
   case finderGuidanceCompleted
+  case terminatedRunningApps(Int)
 }
 
 // MARK: - TrashOperationResult
@@ -138,6 +139,28 @@ public class ViewModel: ObservableObject {
     }
   }
 
+  @discardableResult
+  public func terminateRunningItems(_ items: [BundleItem]) -> Int {
+    let identifiers = Set(items.compactMap(\.identifier))
+    guard !identifiers.isEmpty else { return 0 }
+    var terminatedCount = 0
+    for app in NSWorkspace.shared.runningApplications {
+      guard let identifier = app.bundleIdentifier, identifiers.contains(identifier) else { continue }
+      if app.terminate() {
+        terminatedCount += 1
+      }
+    }
+    if terminatedCount > 0 {
+      statusNotice = .terminatedRunningApps(terminatedCount)
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+        guard let self = self else { return }
+        self.scan(global: true)
+        self.scan(global: false)
+      }
+    }
+    return terminatedCount
+  }
+
   public func dismissPendingFinderGuidance() {
     pendingFinderURLs = []
   }
@@ -189,6 +212,7 @@ public class ViewModel: ObservableObject {
   private func performScan(global: Bool) {
     let domainMask: FileManager.SearchPathDomainMask = global ? .localDomainMask : .userDomainMask
     let directories = NSSearchPathForDirectoriesInDomains(.inputMethodsDirectory, domainMask, true)
+    let runningIdentifiers = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
     var foundItems: [BundleItem] = []
     var failureMessage: String?
 
@@ -207,7 +231,9 @@ public class ViewModel: ObservableObject {
           )
           guard url.pathExtension.lowercased() == "app" || hasInfoPlist else { continue }
           guard let bundle = Bundle(url: url) else { continue }
-          foundItems.append(bundle.asBundleItem)
+          var item = bundle.asBundleItem
+          item.isRunning = bundle.bundleIdentifier.map { runningIdentifiers.contains($0) } ?? false
+          foundItems.append(item)
         }
       } catch let error as NSError
         where error.domain == NSCocoaErrorDomain
@@ -254,9 +280,12 @@ public class ViewModel: ObservableObject {
   private func runningItems(for items: [BundleItem]) -> [BundleItem] {
     let identifiers = Set(items.compactMap(\.identifier))
     guard !identifiers.isEmpty else { return [] }
+    var seen = Set<String>()
     var result: [BundleItem] = []
     for app in NSWorkspace.shared.runningApplications {
-      guard let identifier = app.bundleIdentifier, identifiers.contains(identifier) else { continue }
+      guard let identifier = app.bundleIdentifier, identifiers.contains(identifier),
+            seen.insert(identifier).inserted
+      else { continue }
       result.append(app.asBundleItem)
     }
     return result
@@ -274,7 +303,8 @@ public struct BundleItem: Hashable, Identifiable {
     url: URL,
     iconString: String,
     identifier: String?,
-    executableName: String?
+    executableName: String?,
+    isRunning: Bool = false
   ) {
     self.ticked = ticked
     self.title = title
@@ -282,6 +312,7 @@ public struct BundleItem: Hashable, Identifiable {
     self.iconString = iconString
     self.identifier = identifier
     self.executableName = executableName
+    self.isRunning = isRunning
     self.path = url.path
   }
 
@@ -294,6 +325,7 @@ public struct BundleItem: Hashable, Identifiable {
   public var iconString: String
   public var identifier: String?
   public var executableName: String?
+  public var isRunning: Bool
 
   public var id: URL { url }
 
@@ -337,10 +369,13 @@ extension NSRunningApplication {
         title: bundleTitle, url: bundleURL ?? executableURL ?? URL(fileURLWithPath: "/dev/null"),
         iconString: iconPath,
         identifier: bundleIdentifier,
-        executableName: executableURL?.lastPathComponent
+        executableName: executableURL?.lastPathComponent,
+        isRunning: true
       )
     }
-    return bundle.asBundleItem
+    var item = bundle.asBundleItem
+    item.isRunning = true
+    return item
   }
 
   public var bundleTitle: String {
