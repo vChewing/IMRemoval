@@ -6,19 +6,15 @@ import AppKit
 import FolderMonitor
 import SwiftUI
 
+// MARK: - ViewModel
+
 public class ViewModel: ObservableObject {
-  public static let shared = ViewModel()
-
-  @Published var rootBundles: [BundleItem] = []
-  @Published var userBundles: [BundleItem] = []
-
-  private var folderMonitorRoot: FolderMonitor?
-  private var folderMonitorUser: FolderMonitor?
+  // MARK: Lifecycle
 
   private init() {
     let pathRoot = NSSearchPathForDirectoriesInDomains(.inputMethodsDirectory, .localDomainMask, true).first
     if let pathRoot = pathRoot {
-      folderMonitorRoot = .init(url: URL(fileURLWithPath: pathRoot))
+      self.folderMonitorRoot = .init(url: URL(fileURLWithPath: pathRoot))
       folderMonitorRoot?.folderDidChange = { [weak self] in
         guard let self = self else { return }
         self.scan(global: true)
@@ -27,13 +23,17 @@ public class ViewModel: ObservableObject {
 
     let pathUser = NSSearchPathForDirectoriesInDomains(.inputMethodsDirectory, .userDomainMask, true).first
     if let pathUser = pathUser {
-      folderMonitorUser = .init(url: URL(fileURLWithPath: pathUser))
+      self.folderMonitorUser = .init(url: URL(fileURLWithPath: pathUser))
       folderMonitorUser?.folderDidChange = { [weak self] in
         guard let self = self else { return }
         self.scan(global: false)
       }
     }
   }
+
+  // MARK: Public
+
+  public static let shared = ViewModel()
 
   public var nothingTicked: Bool {
     rootBundles.filter(\.ticked).count + userBundles.filter(\.ticked).count == 0
@@ -62,7 +62,8 @@ public class ViewModel: ObservableObject {
     }
   }
 
-  @discardableResult public func trash() -> [BundleItem] {
+  @discardableResult
+  public func trash() -> [BundleItem] {
     var runningApps = [NSRunningApplication]()
     let toTrashA: [BundleItem] = rootBundles.filter(\.ticked)
     let toTrashB: [BundleItem] = userBundles.filter(\.ticked)
@@ -88,9 +89,44 @@ public class ViewModel: ObservableObject {
     if !toTrashB.isEmpty { scan(global: false) }
     return runningApps.map(\.asBundleItem)
   }
+
+  // MARK: Internal
+
+  @Published
+  var rootBundles: [BundleItem] = []
+  @Published
+  var userBundles: [BundleItem] = []
+
+  // MARK: Private
+
+  private var folderMonitorRoot: FolderMonitor?
+  private var folderMonitorUser: FolderMonitor?
 }
 
+// MARK: - BundleItem
+
 public struct BundleItem: Hashable, Identifiable {
+  // MARK: Lifecycle
+
+  public init(
+    ticked: Bool = false,
+    title: String,
+    url: URL,
+    iconString: String,
+    identifier: String?,
+    executableName: String?
+  ) {
+    self.ticked = ticked
+    self.title = title
+    self.url = url
+    self.iconString = iconString
+    self.identifier = identifier
+    self.executableName = executableName
+    self.path = url.path
+  }
+
+  // MARK: Public
+
   public var ticked: Bool
   public var title: String
   public var url: URL
@@ -98,16 +134,6 @@ public struct BundleItem: Hashable, Identifiable {
   public var iconString: String
   public var identifier: String?
   public var executableName: String?
-
-  public init(ticked: Bool = false, title: String, url: URL, iconString: String, identifier: String?, executableName: String?) {
-    self.ticked = ticked
-    self.title = title
-    self.url = url
-    self.iconString = iconString
-    self.identifier = identifier
-    self.executableName = executableName
-    path = url.path
-  }
 
   public var id: URL { url }
 
@@ -120,8 +146,8 @@ public struct BundleItem: Hashable, Identifiable {
   }
 }
 
-public extension Bundle {
-  var asBundleItem: BundleItem {
+extension Bundle {
+  public var asBundleItem: BundleItem {
     .init(
       title: bundleTitle, url: bundleURL,
       iconString: iconPath,
@@ -130,11 +156,11 @@ public extension Bundle {
     )
   }
 
-  var bundleTitle: String {
+  public var bundleTitle: String {
     (localizedInfoDictionary ?? infoDictionary)?["CFBundleName"] as? String ?? bundleURL.lastPathComponent
   }
 
-  var iconPath: String {
+  public var iconPath: String {
     var iconStr = infoDictionary?["CFBundleIconFile"] as? String ?? "AppIcon"
     if iconStr.suffix(5).lowercased() != ".icns" {
       iconStr.append(".icns")
@@ -144,8 +170,8 @@ public extension Bundle {
   }
 }
 
-public extension NSRunningApplication {
-  var asBundleItem: BundleItem {
+extension NSRunningApplication {
+  public var asBundleItem: BundleItem {
     guard let url = bundleURL, let bundle = Bundle(url: url) else {
       return .init(
         title: bundleTitle, url: bundleURL ?? executableURL ?? URL(fileURLWithPath: "/dev/null"),
@@ -157,12 +183,12 @@ public extension NSRunningApplication {
     return bundle.asBundleItem
   }
 
-  var bundleTitle: String {
+  public var bundleTitle: String {
     guard let url = bundleURL, let bundle = Bundle(url: url) else { return "PID: \(processIdentifier)" }
     return bundle.bundleTitle
   }
 
-  var iconPath: String {
+  public var iconPath: String {
     guard let url = bundleURL, let bundle = Bundle(url: url) else { return "" }
     return bundle.iconPath
   }

@@ -4,14 +4,23 @@
 
 import SwiftUI
 
+// MARK: - ContentView
+
 struct ContentView: View {
-  @ObservedObject var viewModel = ViewModel.shared
-  @State private var highlightedRoot: URL?
-  @State private var highlightedUser: URL?
-  @State private var highlightedRunning: URL?
-  @State private var sortOrder = [KeyPathComparator(\BundleItem.path)]
-  @State private var runningResults: [BundleItem] = []
-  @State private var alertState: AlertState = .null {
+  @ObservedObject
+  var viewModel = ViewModel.shared
+  @State
+  private var highlightedRoot: URL?
+  @State
+  private var highlightedUser: URL?
+  @State
+  private var highlightedRunning: URL?
+  @State
+  private var sortOrder = [KeyPathComparator(\BundleItem.path)]
+  @State
+  private var runningResults: [BundleItem] = []
+  @State
+  private var alertState: AlertState = .null {
     willSet {
       switch newValue {
       case .null: showAlert = false
@@ -20,12 +29,15 @@ struct ContentView: View {
     }
   }
 
-  @State private var showAlert = false
+  @State
+  private var showAlert = false
 
   enum AlertState {
     case null
     case promptForRemoval
     case listingRunningIMEsThatRemoved
+
+    // MARK: Internal
 
     var title: String {
       switch self {
@@ -184,6 +196,8 @@ struct ContentView: View {
   private struct BoolComparator: SortComparator {
     typealias Compared = Bool
 
+    var order: SortOrder = .forward
+
     func compare(_ lhs: Bool, _ rhs: Bool) -> ComparisonResult {
       switch (lhs, rhs) {
       case (true, false):
@@ -193,8 +207,6 @@ struct ContentView: View {
       default: return .orderedSame
       }
     }
-
-    var order: SortOrder = .forward
   }
 }
 
@@ -202,8 +214,8 @@ struct ContentView: View {
   ContentView()
 }
 
-private extension String {
-  var i18n: String {
+extension String {
+  fileprivate var i18n: String {
     NSLocalizedString(self, comment: "")
   }
 }
