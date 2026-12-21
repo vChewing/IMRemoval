@@ -1,0 +1,26 @@
+# IMRemoval - DevPhases History Log.
+
+> 本文件作為 KnowledgeMemo4LLM.md 的附件單獨維護。
+> 最後更新：2026-12-21（建立 DevPlans 知識庫體系與 Phase 制）
+> AI Agent 得特別注意 KnowledgeMemo4LLM.md 所提到的「Response Pattern」。
+
+---
+
+## 七、開發階段歷史
+
+| 階段 | 主要內容 |
+|------|----------|
+| （尚無） | Phase 制自 2026-12-21 起啟用；下一個可用編號為 **Phase 01**。每個 Phase 的原始需求與實作記錄見 `DevReqs-Archives/` 各卷。 |
+
+---
+
+## 附錄：Phase 制導入前之沿革（依 git 歷史摘要）
+
+> 以下為知識庫建立前之重要脈絡，不佔 Phase 編號。
+
+| 時期 | 主要內容 |
+|------|----------|
+| 2023-10 | 以 SwiftUI 從零重寫 v2.x（IMRemoval MK2）：加入 `ContentView`、`ViewModel`、資源與本地化；期間曾新增 `TISInputSourceExtension`。 |
+| 2023-10 | 加入即時監聽輸入法目錄變化的能力（`FolderMonitor`）、納入 Sandbox entitlements（其後移除一項被禁止的 entitlement）。 |
+| 2023-11 | 發佈 2.1 Build 110／112；修正畫面上的 i18n 文案；允許表格列雙擊在 Finder 顯示；主視窗關閉即結束 App。 |
+| 2026-12 | 更新 SwiftLint／SwiftFormat 設定並以最新設定整體格式化程式碼；建立 `AGENTS.md` 與 `DevPlans/` 知識庫體系。 |
