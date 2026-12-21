@@ -4,6 +4,10 @@
 "i18n:button.rescan" = "再次掃描";
 "i18n:dialog.button.Cancel" = "取消";
 "i18n:dialog.button.OK" = "確定";
+"i18n:emptyState.noIMEs.description" = "此目錄目前沒有任何第三方輸入法。";
+"i18n:emptyState.noIMEs.title" = "沒有已安裝的第三方輸入法";
+"i18n:errorState.scanFailed.description" = "請確認目錄權限後再試一次。";
+"i18n:errorState.scanFailed.title" = "無法讀取輸入法目錄";
 "i18n:fieldName.imeBundlePath.currentUser" = "檔案路徑 (當前使用者目錄內安裝)";
 "i18n:fieldName.imeBundlePath.public" = "檔案路徑 (卷宗根目錄層級安裝)";
 "i18n:fieldName.imeTitle" = "輸入法名稱";

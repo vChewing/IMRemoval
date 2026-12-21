@@ -1,7 +1,7 @@
 # IMRemoval - DevPhases History Log.
 
 > 本文件作為 KnowledgeMemo4LLM.md 的附件單獨維護。
-> 最後更新：2026-12-21（建立 DevPlans 知識庫體系與 Phase 制）
+> 最後更新：2026-12-21（Phase 01）
 > AI Agent 得特別注意 KnowledgeMemo4LLM.md 所提到的「Response Pattern」。
 
 ---
@@ -10,7 +10,7 @@
 
 | 階段 | 主要內容 |
 |------|----------|
-| （尚無） | Phase 制自 2026-12-21 起啟用；下一個可用編號為 **Phase 01**。每個 Phase 的原始需求與實作記錄見 `DevReqs-Archives/` 各卷。 |
+| Phase 01 | OR001-T1：修正 `trash()` 重複附加使用者域項目；`scan()` 切回主執行緒並啟動 `FolderMonitor`（含防抖）；以 URL 合併清單保留勾選狀態；過濾隱藏檔與非 bundle 項目；新增 `ScanState` 與空狀態／讀取失敗 UI（三語系同步）。 |
 
 ---
 

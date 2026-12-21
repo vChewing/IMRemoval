@@ -4,6 +4,10 @@
 "i18n:button.rescan" = "再次扫描";
 "i18n:dialog.button.Cancel" = "取消";
 "i18n:dialog.button.OK" = "确定";
+"i18n:emptyState.noIMEs.description" = "此目录目前没有任何第三方输入法。";
+"i18n:emptyState.noIMEs.title" = "没有已安装的第三方输入法";
+"i18n:errorState.scanFailed.description" = "请确认目录权限后再试一次。";
+"i18n:errorState.scanFailed.title" = "无法读取输入法目录";
 "i18n:fieldName.imeBundlePath.currentUser" = "档案路径 (当前用户目录内安装)";
 "i18n:fieldName.imeBundlePath.public" = "档案路径 (卷宗根目录层级安装)";
 "i18n:fieldName.imeTitle" = "输入法名称";

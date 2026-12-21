@@ -59,76 +59,20 @@ struct ContentView: View {
   var body: some View {
     VStack(spacing: 5) {
       VSplitView {
-        Table(viewModel.rootBundles, selection: $highlightedRoot, sortOrder: $sortOrder) {
-          TableColumn("　", value: \.ticked, comparator: BoolComparator()) { thisLine in
-            HStack {
-              if let index = viewModel.rootBundles.firstIndex(where: { thisLine.id == $0.id }) {
-                AnyView(Toggle("　", isOn: $viewModel.rootBundles[index].ticked).labelsHidden())
-              } else {
-                AnyView(EmptyView())
-              }
-              thisLine.bundleIcon.onTapGesture(count: 2) {
-                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: thisLine.path)])
-              }
-            }
-          }.width(42)
-          TableColumn("i18n:fieldName.imeTitle", value: \.title) { thisLine in
-            let url = URL(fileURLWithPath: thisLine.path)
-            Text(thisLine.title).onTapGesture(count: 2) {
-              NSWorkspace.shared.activateFileViewerSelecting([url])
-            }
-          }.width(170)
-          TableColumn("i18n:fieldName.imeBundlePath.public", value: \.path) { thisLine in
-            let url = URL(fileURLWithPath: thisLine.path)
-            Text(thisLine.path).onTapGesture(count: 2) {
-              NSWorkspace.shared.activateFileViewerSelecting([url])
-            }
-          }
-        }.frame(minHeight: 200)
-        Table(viewModel.userBundles, selection: $highlightedUser, sortOrder: $sortOrder) {
-          TableColumn("　", value: \.ticked, comparator: BoolComparator()) { thisLine in
-            HStack {
-              if let index = viewModel.userBundles.firstIndex(where: { thisLine.id == $0.id }) {
-                AnyView(Toggle("　", isOn: $viewModel.userBundles[index].ticked).labelsHidden())
-              } else {
-                AnyView(EmptyView())
-              }
-              thisLine.bundleIcon.onTapGesture(count: 2) {
-                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: thisLine.path)])
-              }
-            }
-          }.width(42)
-          TableColumn("i18n:fieldName.imeTitle", value: \.title) { thisLine in
-            let url = URL(fileURLWithPath: thisLine.path)
-            Text(thisLine.title).onTapGesture(count: 2) {
-              NSWorkspace.shared.activateFileViewerSelecting([url])
-            }
-          }.width(170)
-          TableColumn("i18n:fieldName.imeBundlePath.currentUser", value: \.path) { thisLine in
-            let url = URL(fileURLWithPath: thisLine.path)
-            Text(thisLine.path).onTapGesture(count: 2) {
-              NSWorkspace.shared.activateFileViewerSelecting([url])
-            }
-          }
-        }.frame(minHeight: 100)
+        imeSection(global: true).frame(minHeight: 200)
+        imeSection(global: false).frame(minHeight: 100)
       }
       .font(.system(.body).monospacedDigit())
       HStack {
         Spacer()
         Button("i18n:button.openPublicFolder") {
-          let path = NSSearchPathForDirectoriesInDomains(.inputMethodsDirectory, .localDomainMask, true).first
-          guard let path = path else { return }
-          NSWorkspace.shared.open(URL(fileURLWithPath: path))
+          openFolder(global: true)
         }
         Button("i18n:button.openUserSpaceFolder") {
-          let path = NSSearchPathForDirectoriesInDomains(.inputMethodsDirectory, .userDomainMask, true).first
-          guard let path = path else { return }
-          NSWorkspace.shared.open(URL(fileURLWithPath: path))
+          openFolder(global: false)
         }
         Button("i18n:button.rescan") {
-          Task {
-            await scan()
-          }
+          scan()
         }
         Button {
           alertState = .promptForRemoval
@@ -138,21 +82,17 @@ struct ContentView: View {
         .disabled(viewModel.nothingTicked)
         .alert(alertState.title, isPresented: $showAlert) {
           Button("i18n:dialog.button.OK") {
-            Task {
-              withAnimation {
-                switch alertState {
-                case .listingRunningIMEsThatRemoved:
-                  alertState = .null
-                  runningResults.removeAll()
-                case .null: break
-                case .promptForRemoval:
-                  runningResults = viewModel.trash()
-                  if runningResults.isEmpty {
-                    alertState = .null
-                  } else {
-                    alertState = .listingRunningIMEsThatRemoved
-                  }
-                }
+            switch alertState {
+            case .listingRunningIMEsThatRemoved:
+              alertState = .null
+              runningResults.removeAll()
+            case .null: break
+            case .promptForRemoval:
+              runningResults = viewModel.trash()
+              if runningResults.isEmpty {
+                alertState = .null
+              } else {
+                alertState = .listingRunningIMEsThatRemoved
               }
             }
           }
@@ -180,13 +120,141 @@ struct ContentView: View {
     }
     .frame(minWidth: 684, minHeight: 454, alignment: .center)
     .onAppear {
-      Task {
-        await scan()
+      scan()
+    }
+  }
+
+  // MARK: Private
+
+  @ViewBuilder
+  private func imeSection(global: Bool) -> some View {
+    switch global ? viewModel.rootScanState : viewModel.userScanState {
+    case let .failed(message):
+      scanFailureView(message: message, global: global)
+    case .idle:
+      ProgressView()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    case .loaded:
+      if (global ? viewModel.rootBundles : viewModel.userBundles).isEmpty {
+        emptyStateView(global: global)
+      } else if global {
+        rootTable
+      } else {
+        userTable
       }
     }
   }
 
-  private func scan() async {
+  private func scanFailureView(message: String, global: Bool) -> some View {
+    VStack(spacing: 8) {
+      Image(systemName: "exclamationmark.triangle")
+        .font(.largeTitle)
+        .foregroundStyle(.secondary)
+      Text("i18n:errorState.scanFailed.title".i18n)
+        .font(.headline)
+      Text("i18n:errorState.scanFailed.description".i18n)
+        .multilineTextAlignment(.center)
+      Text(message)
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .multilineTextAlignment(.center)
+      Button(openFolderButtonTitle(global: global)) {
+        openFolder(global: global)
+      }
+    }
+    .padding()
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+  }
+
+  private func emptyStateView(global: Bool) -> some View {
+    VStack(spacing: 8) {
+      Image(systemName: "tray")
+        .font(.largeTitle)
+        .foregroundStyle(.secondary)
+      Text("i18n:emptyState.noIMEs.title".i18n)
+        .font(.headline)
+      Text("i18n:emptyState.noIMEs.description".i18n)
+        .multilineTextAlignment(.center)
+      Button(openFolderButtonTitle(global: global)) {
+        openFolder(global: global)
+      }
+    }
+    .padding()
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+  }
+
+  @ViewBuilder
+  private var rootTable: some View {
+    Table(viewModel.rootBundles, selection: $highlightedRoot, sortOrder: $sortOrder) {
+      TableColumn("　", value: \.ticked, comparator: BoolComparator()) { thisLine in
+        HStack {
+          if let index = viewModel.rootBundles.firstIndex(where: { thisLine.id == $0.id }) {
+            AnyView(Toggle("　", isOn: $viewModel.rootBundles[index].ticked).labelsHidden())
+          } else {
+            AnyView(EmptyView())
+          }
+          thisLine.bundleIcon.onTapGesture(count: 2) {
+            revealInFinder(thisLine)
+          }
+        }
+      }.width(42)
+      TableColumn("i18n:fieldName.imeTitle", value: \.title) { thisLine in
+        Text(thisLine.title).onTapGesture(count: 2) {
+          revealInFinder(thisLine)
+        }
+      }.width(170)
+      TableColumn("i18n:fieldName.imeBundlePath.public", value: \.path) { thisLine in
+        Text(thisLine.path).onTapGesture(count: 2) {
+          revealInFinder(thisLine)
+        }
+      }
+    }
+  }
+
+  @ViewBuilder
+  private var userTable: some View {
+    Table(viewModel.userBundles, selection: $highlightedUser, sortOrder: $sortOrder) {
+      TableColumn("　", value: \.ticked, comparator: BoolComparator()) { thisLine in
+        HStack {
+          if let index = viewModel.userBundles.firstIndex(where: { thisLine.id == $0.id }) {
+            AnyView(Toggle("　", isOn: $viewModel.userBundles[index].ticked).labelsHidden())
+          } else {
+            AnyView(EmptyView())
+          }
+          thisLine.bundleIcon.onTapGesture(count: 2) {
+            revealInFinder(thisLine)
+          }
+        }
+      }.width(42)
+      TableColumn("i18n:fieldName.imeTitle", value: \.title) { thisLine in
+        Text(thisLine.title).onTapGesture(count: 2) {
+          revealInFinder(thisLine)
+        }
+      }.width(170)
+      TableColumn("i18n:fieldName.imeBundlePath.currentUser", value: \.path) { thisLine in
+        Text(thisLine.path).onTapGesture(count: 2) {
+          revealInFinder(thisLine)
+        }
+      }
+    }
+  }
+
+  private func revealInFinder(_ item: BundleItem) {
+    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: item.path)])
+  }
+
+  private func openFolder(global: Bool) {
+    let domainMask: FileManager.SearchPathDomainMask = global ? .localDomainMask : .userDomainMask
+    let path = NSSearchPathForDirectoriesInDomains(.inputMethodsDirectory, domainMask, true).first
+    guard let path = path else { return }
+    NSWorkspace.shared.open(URL(fileURLWithPath: path))
+  }
+
+  private func openFolderButtonTitle(global: Bool) -> String {
+    (global ? "i18n:button.openPublicFolder" : "i18n:button.openUserSpaceFolder").i18n
+  }
+
+  private func scan() {
     withAnimation {
       viewModel.scan(global: true)
       viewModel.scan(global: false)

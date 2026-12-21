@@ -6,6 +6,14 @@ import AppKit
 import FolderMonitor
 import SwiftUI
 
+// MARK: - ScanState
+
+public enum ScanState: Equatable {
+  case idle
+  case loaded
+  case failed(String)
+}
+
 // MARK: - ViewModel
 
 public class ViewModel: ObservableObject {
@@ -13,52 +21,46 @@ public class ViewModel: ObservableObject {
 
   private init() {
     let pathRoot = NSSearchPathForDirectoriesInDomains(.inputMethodsDirectory, .localDomainMask, true).first
-    if let pathRoot = pathRoot {
+    if let pathRoot = pathRoot, FileManager.default.fileExists(atPath: pathRoot) {
       self.folderMonitorRoot = .init(url: URL(fileURLWithPath: pathRoot))
       folderMonitorRoot?.folderDidChange = { [weak self] in
-        guard let self = self else { return }
-        self.scan(global: true)
+        self?.scheduleScan(global: true)
       }
+      folderMonitorRoot?.startMonitoring()
     }
 
     let pathUser = NSSearchPathForDirectoriesInDomains(.inputMethodsDirectory, .userDomainMask, true).first
-    if let pathUser = pathUser {
+    if let pathUser = pathUser, FileManager.default.fileExists(atPath: pathUser) {
       self.folderMonitorUser = .init(url: URL(fileURLWithPath: pathUser))
       folderMonitorUser?.folderDidChange = { [weak self] in
-        guard let self = self else { return }
-        self.scan(global: false)
+        self?.scheduleScan(global: false)
       }
+      folderMonitorUser?.startMonitoring()
     }
+  }
+
+  deinit {
+    folderMonitorRoot?.stopMonitoring()
+    folderMonitorUser?.stopMonitoring()
   }
 
   // MARK: Public
 
   public static let shared = ViewModel()
 
+  @Published
+  public private(set) var rootScanState: ScanState = .idle
+
+  @Published
+  public private(set) var userScanState: ScanState = .idle
+
   public var nothingTicked: Bool {
     rootBundles.filter(\.ticked).count + userBundles.filter(\.ticked).count == 0
   }
 
   public func scan(global: Bool) {
-    if global {
-      rootBundles.removeAll()
-    } else {
-      userBundles.removeAll()
-    }
-    let domainMask: FileManager.SearchPathDomainMask = global ? .localDomainMask : .userDomainMask
-    let directories = NSSearchPathForDirectoriesInDomains(.inputMethodsDirectory, domainMask, true)
-    for pathStr in directories {
-      let contents = (try? FileManager.default.contentsOfDirectory(atPath: pathStr)) ?? [String]()
-      guard !contents.isEmpty else { return }
-      contents.forEach { contentStr in
-        let url = URL(fileURLWithPath: pathStr).appendingPathComponent(contentStr)
-        guard let bundle = Bundle(url: url) else { return }
-        if global {
-          rootBundles.append(bundle.asBundleItem)
-        } else {
-          userBundles.append(bundle.asBundleItem)
-        }
-      }
+    onMain { [weak self] in
+      self?.performScan(global: global)
     }
   }
 
@@ -67,8 +69,7 @@ public class ViewModel: ObservableObject {
     var runningApps = [NSRunningApplication]()
     let toTrashA: [BundleItem] = rootBundles.filter(\.ticked)
     let toTrashB: [BundleItem] = userBundles.filter(\.ticked)
-    var toTrash: [BundleItem] = toTrashA + toTrashB
-    toTrash.append(contentsOf: userBundles.filter(\.ticked))
+    let toTrash: [BundleItem] = toTrashA + toTrashB
     var urls = [URL]()
     toTrash.forEach { bundleItem in
       do {
@@ -101,6 +102,86 @@ public class ViewModel: ObservableObject {
 
   private var folderMonitorRoot: FolderMonitor?
   private var folderMonitorUser: FolderMonitor?
+  private var rootScanDebounce: DispatchWorkItem?
+  private var userScanDebounce: DispatchWorkItem?
+
+  private func onMain(_ block: @escaping () -> ()) {
+    if Thread.isMainThread {
+      block()
+    } else {
+      DispatchQueue.main.async(execute: block)
+    }
+  }
+
+  private func scheduleScan(global: Bool) {
+    let work = DispatchWorkItem { [weak self] in
+      guard let self = self else { return }
+      self.scan(global: global)
+    }
+    onMain { [weak self] in
+      guard let self = self else { return }
+      if global {
+        self.rootScanDebounce?.cancel()
+        self.rootScanDebounce = work
+      } else {
+        self.userScanDebounce?.cancel()
+        self.userScanDebounce = work
+      }
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: work)
+    }
+  }
+
+  private func performScan(global: Bool) {
+    let domainMask: FileManager.SearchPathDomainMask = global ? .localDomainMask : .userDomainMask
+    let directories = NSSearchPathForDirectoriesInDomains(.inputMethodsDirectory, domainMask, true)
+    var foundItems: [BundleItem] = []
+    var failureMessage: String?
+
+    for pathStr in directories {
+      do {
+        let contents = try FileManager.default.contentsOfDirectory(atPath: pathStr)
+        for contentStr in contents {
+          guard !contentStr.hasPrefix(".") else { continue }
+          let url = URL(fileURLWithPath: pathStr).appendingPathComponent(contentStr)
+          var isDirectory: ObjCBool = false
+          guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory),
+                isDirectory.boolValue
+          else { continue }
+          let hasInfoPlist = FileManager.default.fileExists(
+            atPath: url.appendingPathComponent("Contents/Info.plist").path
+          )
+          guard url.pathExtension.lowercased() == "app" || hasInfoPlist else { continue }
+          guard let bundle = Bundle(url: url) else { continue }
+          foundItems.append(bundle.asBundleItem)
+        }
+      } catch let error as NSError
+        where error.domain == NSCocoaErrorDomain
+        && (error.code == NSFileReadNoSuchFileError || error.code == NSFileNoSuchFileError) {
+        continue
+      } catch {
+        failureMessage = error.localizedDescription
+      }
+    }
+
+    let existing = global ? rootBundles : userBundles
+    var tickedByURL: [URL: Bool] = [:]
+    existing.forEach { tickedByURL[$0.url] = $0.ticked }
+
+    let merged = foundItems.map { item -> BundleItem in
+      var item = item
+      item.ticked = tickedByURL[item.url] ?? false
+      return item
+    }.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+
+    let newState: ScanState = failureMessage.map { .failed($0) } ?? .loaded
+    if global {
+      rootBundles = merged
+      rootScanState = newState
+    } else {
+      userBundles = merged
+      userScanState = newState
+    }
+  }
 }
 
 // MARK: - BundleItem

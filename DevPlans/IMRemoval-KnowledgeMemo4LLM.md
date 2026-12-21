@@ -1,7 +1,7 @@
 # IMRemoval - 格物致知專用文件
 
 > 本文檔供 AI Agent 在每次幹活前迅速了解專案全貌。
-> 最後更新：2026-12-21（建立 DevPlans 知識庫體系）
+> 最後更新：2026-12-21（Phase 01：OR001-T1）
 > AI Agent 得特別注意本文所提到的「Response Pattern」。
 
 ---
@@ -82,10 +82,10 @@ IMRemoval/
 | 層級 | 組件 | 說明 |
 | --- | --- | --- |
 | **App 入口** | `IMRemovalApp` | `WindowGroup` 載入 `ContentView`；主視窗關閉時呼叫 `NSApplication.shared.terminate`；移除「新建視窗」命令。 |
-| **UI 層** | `ContentView` | 上下兩個 `Table`（全域域、使用者域輸入法清單）、按鈕列、警示對話框狀態機、排序比較器。 |
-| **狀態／業務邏輯** | `ViewModel` | 單例 `ObservableObject`；掃描兩個輸入法目錄、監聽資料夾變化、執行 `trash()`、回傳仍在運行的輸入法。 |
+| **UI 層** | `ContentView` | 上下兩個輸入法表格、空狀態與讀取失敗狀態、按鈕列、警示對話框狀態機、排序比較器。 |
+| **狀態／業務邏輯** | `ViewModel` | 單例 `ObservableObject`；主執行緒掃描兩個輸入法目錄、合併保留勾選狀態、監聽資料夾變化、執行 `trash()`。 |
 | **資料模型** | `BundleItem` | 單一輸入法 bundle 的呈現資料（標題、路徑、圖示、識別碼、可執行檔名、勾選狀態）。 |
-| **目錄監視** | `FolderMonitor`（本地 SPM 套件） | 以 `DispatchSource.makeFileSystemObjectSource` 監聽目錄寫入事件，透過 `folderDidChange` 回呼觸發重新掃描。 |
+| **目錄監視** | `FolderMonitor`（本地 SPM 套件） | 以 `DispatchSource.makeFileSystemObjectSource` 監聽目錄寫入事件；ViewModel 已啟動監視並以防抖回到主執行緒掃描。 |
 | **國際化** | `Localizable.strings` × 3 語系 | 程式以 `"i18n:..."` 鍵查表；`String.i18n` 擴充呼叫 `NSLocalizedString`。 |
 | **沙盒** | `IMRemoval.entitlements` | App Sandbox 與 Apple Events 自動化權限；不要求管理員權限。 |
 | **持久化** | 無 | 本 App 不儲存使用者偏好或資料；勾選狀態僅存在記憶體。 |
@@ -122,7 +122,21 @@ public struct BundleItem: Hashable, Identifiable {
 }
 ```
 
-### 3.2 AlertState
+### 3.2 ScanState
+
+位置：`IMRemoval/Sources/Modules/ViewModel.swift`
+
+```swift
+public enum ScanState: Equatable {
+    case idle
+    case loaded
+    case failed(String)   // 目錄讀取錯誤的 localizedDescription
+}
+```
+
+`ViewModel.rootScanState` 與 `userScanState` 各自記錄對應目錄的掃描結果；`ContentView` 據此顯示載入中、空狀態或錯誤狀態。
+
+### 3.3 AlertState
 
 位置：`IMRemoval/Sources/Views/ContentView.swift`（`ContentView` 內嵌 enum）
 
@@ -136,7 +150,7 @@ enum AlertState {
 
 `title` 與 `message` 依狀態回傳對應的本地化字串；`message` 於 `.listingRunningIMEsThatRemoved` 為 `nil`，實際清單由 `runningResults` 於 alert 的 message closure 中渲染。
 
-### 3.3 Bundle／NSRunningApplication 擴充
+### 3.4 Bundle／NSRunningApplication 擴充
 
 同一檔案內提供：
 
@@ -158,34 +172,36 @@ enum AlertState {
 **主要屬性**：
 
 ```swift
-@Published var rootBundles: [BundleItem] = []   // /Library/Input Methods
-@Published var userBundles: [BundleItem] = []   // ~/Library/Input Methods
+@Published var rootBundles: [BundleItem] = []       // /Library/Input Methods
+@Published var userBundles: [BundleItem] = []       // ~/Library/Input Methods
+@Published public private(set) var rootScanState: ScanState = .idle
+@Published public private(set) var userScanState: ScanState = .idle
+
 private var folderMonitorRoot: FolderMonitor?
 private var folderMonitorUser: FolderMonitor?
-
-public var nothingTicked: Bool                  // 兩清單中均無勾選項目
+private var rootScanDebounce: DispatchWorkItem?
+private var userScanDebounce: DispatchWorkItem?
 ```
 
 **初始化流程**：
 
-1. 以 `NSSearchPathForDirectoriesInDomains(.inputMethodsDirectory, .localDomainMask, true)` 取得全域輸入法目錄，建立 `FolderMonitor`，變化時呼叫 `scan(global: true)`。
-2. 以 `.userDomainMask` 取得使用者輸入法目錄，同樣建立 `FolderMonitor`，變化時呼叫 `scan(global: false)`。
-3. `FolderMonitor` 監聽到變更後在自身背景佇列觸發回呼。
+1. 取得全域與使用者輸入法目錄；目錄存在時建立 `FolderMonitor` 並設定 `folderDidChange` 回呼至 `scheduleScan(global:)`，接著呼叫 `startMonitoring()`。
+2. `deinit` 呼叫 `stopMonitoring()`。
+3. `FolderMonitor` 的背景事件經 `scheduleScan` 切回主執行緒、延遲 0.15 秒（可取消的 `DispatchWorkItem`）後重新掃描。
 
-**`scan(global:)`**：
+**`scan(global:)` 與 `performScan(global:)`**：
 
-1. 清空 `rootBundles` 或 `userBundles`（`removeAll()`）。
-2. 以 `NSSearchPathForDirectoriesInDomains` 取得目錄後逐一列出內容。
-3. 對每個內容 URL 建立 `Bundle(url:)`，成功者以 `.asBundleItem` 加入對應清單。
-4. 若目錄為空則提前 `return`。
+1. `scan` 透過 `onMain` 確保在主執行緒執行 `performScan`。
+2. 列出目錄內容時忽略以 `.` 開頭的項目，只接受目錄且符合 `.app` 副檔名或存在 `Contents/Info.plist` 者，再以 `Bundle(url:)` 建立 `BundleItem`。
+3. 目錄不存在（`NSFileReadNoSuchFileError`／`NSFileNoSuchFileError`）視為空目錄；其他錯誤記錄 `localizedDescription` 並設為 `.failed`。
+4. 依 URL 合併舊清單的 `ticked` 狀態，以路徑排序（`localizedStandardCompare`）。
 
-**`trash()`**：
+**`trash()`**（Phase 01 仍為同步版本）：
 
-1. 收集已勾選的全域項目 `toTrashA` 與使用者項目 `toTrashB`。
-2. 目前實作將 `toTrash` 設為 `toTrashA + toTrashB`，隨後又 `append(contentsOf: userBundles.filter(\.ticked))`（重複附加，見〈八〉）。
-3. 逐項呼叫 `FileManager.default.trashItem(at:resultingItemURL:)`；失敗者把 URL 記入 `urls`，最後以 `NSWorkspace.shared.activateFileViewerSelecting(urls)` 開啟 Finder 選取。
-4. 以 `NSRunningApplication.runningApplications(withBundleIdentifier:)` 找出被移除項目的運行中程序，回傳其 `BundleItem` 陣列。
-5. 若有移除全域／使用者項目，分別呼叫 `scan(global:)` 更新清單。
+1. 修正原重複附加使用者域勾選項目的 bug；對 `rootBundles + userBundles` 已勾選項目逐項嘗試 `FileManager.default.trashItem`。
+2. 失敗 URL 以 `NSWorkspace.shared.activateFileViewerSelecting` 開啟 Finder 選取。
+3. 以 `NSRunningApplication.runningApplications(withBundleIdentifier:)` 找出執行中程序並回傳 `[BundleItem]`。
+4. 重新掃描受影響的目錄。
 
 ### 4.2 FolderMonitor（本地 SwiftPM 套件）
 
@@ -200,7 +216,7 @@ public var nothingTicked: Bool                  // 兩清單中均無勾選項�
   - `startMonitoring()`：以 `open(url.path, O_EVTONLY)` 取得檔案描述子，建立 `DispatchSource.makeFileSystemObjectSource(..., eventMask: .write, queue: folderMonitorQueue)` 並設定事件／取消處理器。
   - `stopMonitoring()`：取消 dispatch source。
 - 內部佇列為 concurrent queue（label `"FolderMonitorQueue"`）。
-- 注意：本倉目前建立 `FolderMonitor` 後**未呼叫 `startMonitoring()`**；`scan` 觸發仰賴 UI 的 `.onAppear`、按鈕與目錄監視（若日後補上啟動呼叫，需注意回呼執行緒與 UI 狀態存取問題）。
+- Phase 01 起，`ViewModel` 在目錄存在時建立監視器並呼叫 `startMonitoring()`；回呼不直接改動 UI 狀態，而是透過 `scheduleScan` 切回主執行緒防抖後掃描。
 
 ### 4.3 ContentView
 
@@ -209,16 +225,10 @@ public var nothingTicked: Bool                  // 兩清單中均無勾選項�
 - `@ObservedObject var viewModel = ViewModel.shared`
 - 狀態：`highlightedRoot`／`highlightedUser`／`highlightedRunning`（選取列 URL）、`sortOrder`（預設依 `BundleItem.path` 排序）、`runningResults`、`alertState`、`showAlert`。
 - 主體為 `VStack`：
-  - `VSplitView` 內含兩個 `Table`：
-    - 上表：`viewModel.rootBundles`（全域域）。
-    - 下表：`viewModel.userBundles`（使用者域）。
-    - 欄位：勾選框（含圖示，雙擊圖示在 Finder 顯示）、輸入法名稱（雙擊在 Finder 顯示）、bundle 路徑（雙擊在 Finder 顯示）。欄寬固定 42／170／自動。
-  - 底部按鈕列：
-    - 開啟卷宗根層級輸入法安裝目錄
-    - 開啟當前使用者輸入法安裝目錄
-    - 再次掃描（呼叫 `scan()` async wrapper，於 `withAnimation` 中掃描兩域）
-    - 移除選中的輸入法（未勾選時停用）
-  - `.alert` 依 `alertState` 顯示標題、按鈕（OK／Cancel）、訊息內容；確認移除後呼叫 `viewModel.trash()`，若非空則切到 `.listingRunningIMEsThatRemoved` 列出運行中項目。
+  - `VSplitView` 內含兩個表格之外的 `imeSection(global:)`：依 `ScanState` 顯示載入中（`ProgressView`）、讀取失敗（錯誤訊息與開啟資料夾按鈕）、空狀態（說明與開啟資料夾按鈕）或 `Table`。
+  - 表格欄位維持勾選框、名稱、路徑與雙擊在 Finder 顯示。
+  - 底部按鈕列維持開啟兩個安裝目錄、再次掃描、移除選中的輸入法。
+  - Alert 狀態機仍為 `.promptForRemoval` → `.listingRunningIMEsThatRemoved`（Phase 02 才重構為分組清單與結果摘要）。
 - `.onAppear` 觸發初始掃描。
 - 內嵌 `BoolComparator: SortComparator` 用於 Boolean 欄位排序。
 - 檔尾 `String.i18n`（`fileprivate`）呼叫 `NSLocalizedString(self, comment: "")`。
@@ -276,9 +286,11 @@ IMRemovalApp (WindowGroup)
 | 勾選批量移除 | ✅ | 兩個清單共用勾選狀態集合與「移除」按鈕。 |
 | 使用者域直接移至垃圾桶 | ✅ | `FileManager.trashItem`。 |
 | 全域域 Finder 引導 | ✅ | 沙盒限制下以 `activateFileViewerSelecting` 叫出 Finder 並選取。 |
-| 運行中輸入法提示 | ✅ | 移除後以 bundle identifier 比對 `NSRunningApplication`。 |
-| 目錄監視自動刷新 | ⚠️ | `FolderMonitor` 已建立但未呼叫 `startMonitoring()`；需確認是否刻意或遺漏。 |
+| 執行中輸入法提示 | ✅ | 移除後以 bundle identifier 比對 `NSRunningApplication`。 |
+| 目錄監視自動刷新 | ✅ | Phase 01 起已啟動 `FolderMonitor`，回呼經主執行緒防抖後重新掃描。 |
 | 再次掃描 | ✅ | 按鈕手動重新掃描兩域。 |
+| 勾選狀態保留 | ✅ | 重新掃描依 URL 合併，保留仍存在項目的勾選狀態。 |
+| 空狀態／讀取失敗提示 | ✅ | 依 `ScanState` 顯示空狀態或錯誤訊息與開啟資料夾按鈕。 |
 
 ### 6.2 UI／UX 功能
 
@@ -286,16 +298,16 @@ IMRemovalApp (WindowGroup)
 | --- | --- | --- |
 | 排序 | ✅ | 表頭排序；預設依路徑排序，勾選欄具 `BoolComparator`。 |
 | 雙擊在 Finder 顯示 | ✅ | 雙擊圖示、名稱或路徑皆可。 |
-| 開啟兩個安裝目錄 | ✅ | 底部按鈕以 `NSWorkspace.shared.open` 開啟。 |
-| 移除確認警示 | ✅ | 兩段式：確認免責說明 → 列出運行中輸入法。 |
-| 三語系 UI | ✅ | en／zh-Hans／zh-Hant `Localizable.strings`。 |
+| 開啟兩個安裝目錄 | ✅ | 底部按鈕與空／錯誤狀態按鈕以 `NSWorkspace.shared.open` 開啟。 |
+| 移除確認警示 | ✅ | 兩段式：確認免責說明 → 列出執行中輸入法。 |
+| 三語系 UI | ✅ | en／zh-Hans／zh-Hant `Localizable.strings`（Phase 01 新增空／錯誤狀態文案）。 |
 
 ### 6.3 本地化
 
 - 語言：English（en）、Simplified Chinese（zh-Hans）、Traditional Chinese（zh-Hant）。
 - 格式：`.lproj/Localizable.strings` 與 `InfoPlist.strings`。
 - Key 格式：`i18n:Category.SubCategory.Key`（例如 `i18n:button.rescan`）。
-- 程式用法：`"i18n:..." .i18n`（`String.i18n` 擴充）。
+- 程式用法：`"i18n:...".i18n`（`String.i18n` 擴充）。
 
 ---
 
@@ -309,20 +321,15 @@ IMRemovalApp (WindowGroup)
 
 ### 8.1 當前已知問題
 
-1. **`trash()` 重複附加使用者域項目**：`toTrash` 在 `toTrashA + toTrashB` 之後又附加一次 `userBundles.filter(\.ticked)`。第二次 `trashItem` 會失敗並把 URL 放入 `urls`，導致無故開啟 Finder 選取已不存在的項目，且可能重複產生運行中結果。修正時應移除多餘的 `append(contentsOf:)`。
-2. **`scan()` 在背景佇列變更 `@Published`**：`FolderMonitor.folderDidChange` 在背景 queue 觸發，直接呼叫 `scan` 會從非主執行緒修改 SwiftUI 觀察狀態，應切回主執行緒（例如 `DispatchQueue.main.async` 或 `@MainActor`）並考慮合併重複事件。
-3. **掃描重建清單會清空勾選狀態**：每次 `scan` 使用 `removeAll()` 重建陣列，使用者勾選狀態與高亮選取會遺失；可考慮依 URL 合併以保留狀態。
-4. **`FolderMonitor` 未啟動**：初始化時建立了 monitor 但未見 `startMonitoring()` 呼叫，需確認是否為遺漏；若補上，須同步處理前述執行緒問題。
-5. **錯誤與空狀態靜默**：`try? FileManager...` 與空目錄皆無提示，使用者無法區分「沒有輸入法」與「無法讀取目錄」。
-6. **未過濾非輸入法項目**：目錄內容直接嘗試 `Bundle(url:)`，未明確過濾隱藏檔或非 bundle 項目。
-7. **運行中狀態僅在移除後顯示**：掃描時未預先標示正在執行的輸入法。
-8. **無測試目標**：專案目前沒有 XCTest／Swift Test 目標，驗證以建置與手動測試為主。
-9. **UI 細節**：欄寬固定、勾選框標籤為全形空白（不利 VoiceOver）、警示中的運行中清單僅為純文字。
+1. **運行中狀態僅在移除後顯示**：掃描時未預先標示正在執行的輸入法（待 Phase 03）。
+2. **無測試目標**：專案目前沒有 XCTest／Swift Test 目標，驗證以建置與手動測試為主。
+3. **OR001-T4／T5 尚未處理**：欄寬固定、勾選框標籤為全形空白（不利 VoiceOver）、i18n 鍵整理等依指示暫時擱置。
 
 ### 8.2 開發注意事項
 
 1. **沙盒是核心約束**：不要隨意新增 entitlement 或移除 sandbox；任何直接操作 `/Library/Input Methods` 的嘗試都必須先在沙盒下實測，並注意 Mac App Store 審查要求。
-2. **版權標頭**：新增 Swift 檔沿用既有標頭：
+2. **UI 狀態更新主執行緒**：`FolderMonitor` 回呼在背景佇列，所有 `@Published` 更新須經 `onMain`／主執行緒排程。
+3. **版權標頭**：新增 Swift 檔沿用既有標頭：
    ```swift
    // (c) 2023 and onwards The vChewing Project (MIT License).
    // ====================
@@ -392,7 +399,7 @@ make lintFormatUncommitted # 僅作用於 tracked 且未提交的 Swift 檔
 
 ---
 
-> ⚠️ **注意**：本文檔需要定期更新以反映最新程式碼狀態。最後更新：2026-12-21（知識庫體系建制；納入 DevResearch OR 制）。
+> ⚠️ **注意**：本文檔需要定期更新以反映最新程式碼狀態。最後更新：2026-12-21（Phase 01：OR001-T1）。
 
 ---
 

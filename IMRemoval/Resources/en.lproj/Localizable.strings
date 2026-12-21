@@ -4,6 +4,10 @@
 "i18n:button.rescan" = "Re-Scan";
 "i18n:dialog.button.Cancel" = "Cancel";
 "i18n:dialog.button.OK" = "OK";
+"i18n:emptyState.noIMEs.description" = "There are no third-party input methods in this folder.";
+"i18n:emptyState.noIMEs.title" = "No Third-Party Input Methods Installed";
+"i18n:errorState.scanFailed.description" = "Check the folder permissions and try again.";
+"i18n:errorState.scanFailed.title" = "Unable to Read Input Methods Folder";
 "i18n:fieldName.imeBundlePath.currentUser" = "Path (User-Space Installation)";
 "i18n:fieldName.imeBundlePath.public" = "Path (Root-Level Installation)";
 "i18n:fieldName.imeTitle" = "Name";
